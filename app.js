@@ -464,7 +464,11 @@ function characterStatCard(name,obj,specialty="",withSpecialty=false,dataKey="",
 }
 function characterSection(title,items,map,specialties=false,displayNames={},limits={},editableId=""){
   const totalExp=items.reduce((n,k)=>n+Number(map?.[k]?.exp||0),0);
-  const slug=String(title).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-");return `<section class="profileSection capacitySector sector-${slug}"><div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div><div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div></section>`;
+  const slug=String(title).normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-");
+  // Cada sector de la ficha es un hermano independiente. Usamos DIV para evitar
+  // reanidamientos del parser HTML y garantizar que Talentos, Conocimientos y
+  // Árbol de la Energía tengan sus propios contenedores visuales.
+  return `<div class="capacitySector sector-${slug}" data-vrol-sector="${esc(title)}"><div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div><div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div></div>`;
 }
 function creationExpText(age){
   const a=Math.max(10,Math.min(50,Number(age)||10)),rows={10:10000,20:14000,30:17000,40:19000,50:20000},pts=[10,20,30,40,50];

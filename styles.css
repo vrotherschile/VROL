@@ -461,24 +461,47 @@ button:disabled{opacity:.65;cursor:wait}
 .appShell .characterSheet > .capacitySector{
   display:block;
   width:100%;
-  margin:18px 0 0;
+  margin:0;
   background:#10151c;
   border:1px solid #29323e;
   border-radius:14px;
   padding:18px;
   box-sizing:border-box;
+  min-width:0;
+  overflow:visible;
 }
-.appShell .characterSheet > .capacitySector + .capacitySector{margin-top:14px}
-.appShell .characterSheet > .capacitySector .profileSectionHead{padding-bottom:10px;border-bottom:1px solid #222a34}
-.appShell .characterSheet > .capacitySector .profileStats{margin-top:12px}
+.appShell .characterSheet > .capacitySector,
+.appShell .characterEditor > .capacitySector{
+  display:block;
+  width:100%;
+  margin-top:14px;
+  grid-column:1 / -1;
+}
+.appShell .characterSheet > .capacitySector:first-of-type,
+.appShell .characterEditor > .capacitySector:first-of-type{margin-top:0}
+.appShell .characterSheet > .capacitySector .profileSectionHead,
+.appShell .characterEditor > .capacitySector .profileSectionHead{
+  padding-bottom:10px;
+  border-bottom:1px solid #222a34;
+}
+.appShell .characterSheet > .capacitySector .profileStats,
+.appShell .characterEditor > .capacitySector .profileStats{
+  margin-top:12px;
+}
 .appShell .characterSheet > .sector-talentos,
-.appShell .characterSheet > .sector-conocimientos{border-left:3px solid #56606d}
-.appShell .characterSheet > .sector-arbol-de-la-energia{border-left:3px solid #7b8490}
-.appShell .characterSheet > .sector-capacidades-principales{border-left:3px solid #9aa3ad}
-.appShell .characterSheet > .sector-dones{border-left:3px solid #6c7580}
+.appShell .characterEditor > .sector-talentos,
+.appShell .characterSheet > .sector-conocimientos,
+.appShell .characterEditor > .sector-conocimientos{border-left:3px solid #56606d}
+.appShell .characterSheet > .sector-arbol-de-la-energia,
+.appShell .characterEditor > .sector-arbol-de-la-energia{border-left:3px solid #7b8490}
+.appShell .characterSheet > .sector-capacidades-principales,
+.appShell .characterEditor > .sector-capacidades-principales{border-left:3px solid #9aa3ad}
+.appShell .characterSheet > .sector-dones,
+.appShell .characterEditor > .sector-dones{border-left:3px solid #6c7580}
 
 /* The specialty controls belong to each individual talent/knowledge card. */
-.appShell .capacitySector .profileStat{min-height:0}
+.appShell .capacitySector .profileStat{min-height:0;min-width:0;width:auto;box-sizing:border-box}
+.appShell .capacitySector .profileStats > .profileStat{grid-column:auto !important}
 .appShell .capacitySector .inlineSpecialties{background:#0b0f14;border-radius:8px;padding:9px;margin-top:10px}
 .appShell .capacitySector .specialtyOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 .appShell .capacitySector .specialtyOption{width:100%;box-sizing:border-box;text-align:left;cursor:pointer}
