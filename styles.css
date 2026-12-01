@@ -456,3 +456,45 @@ button:disabled{opacity:.65;cursor:wait}
   .appBody{height:auto;overflow:auto}.appPage{height:auto;min-height:100vh;overflow:visible}.appShell{height:auto;min-height:0}.appShell .content{height:auto;overflow:visible}
   .vitalsGrid,.bodyHealthGrid{grid-template-columns:1fr}.combinedRollCard{position:static;align-items:flex-start;flex-direction:column}.combinedRollControls{justify-content:flex-start}.dashboardCharacterShortcuts{grid-template-columns:1fr}.dashboardCharacterShortcut{grid-template-columns:1fr}.shortcutMeta{text-align:left}.shortcutActions{justify-content:flex-start}.interviewConfigRow{grid-template-columns:1fr 1fr}
 }
+
+/* ===== Character sheet sector layout ===== */
+.appShell .characterSheet > .capacitySector{
+  display:block;
+  width:100%;
+  margin:18px 0 0;
+  background:#10151c;
+  border:1px solid #29323e;
+  border-radius:14px;
+  padding:18px;
+  box-sizing:border-box;
+}
+.appShell .characterSheet > .capacitySector + .capacitySector{margin-top:14px}
+.appShell .characterSheet > .capacitySector .profileSectionHead{padding-bottom:10px;border-bottom:1px solid #222a34}
+.appShell .characterSheet > .capacitySector .profileStats{margin-top:12px}
+.appShell .characterSheet > .sector-talentos,
+.appShell .characterSheet > .sector-conocimientos{border-left:3px solid #56606d}
+.appShell .characterSheet > .sector-arbol-de-la-energia{border-left:3px solid #7b8490}
+.appShell .characterSheet > .sector-capacidades-principales{border-left:3px solid #9aa3ad}
+.appShell .characterSheet > .sector-dones{border-left:3px solid #6c7580}
+
+/* The specialty controls belong to each individual talent/knowledge card. */
+.appShell .capacitySector .profileStat{min-height:0}
+.appShell .capacitySector .inlineSpecialties{background:#0b0f14;border-radius:8px;padding:9px;margin-top:10px}
+.appShell .capacitySector .specialtyOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.appShell .capacitySector .specialtyOption{width:100%;box-sizing:border-box;text-align:left;cursor:pointer}
+.appShell .capacitySector .specialtyOption:disabled{cursor:not-allowed}
+
+/* Universe Question 6 editor */
+.interviewConfigOption{background:#0d1117;border:1px solid #222933;border-radius:10px;padding:12px}
+.interviewConfigOption + .interviewConfigOption{margin-top:10px}
+.interviewConfigOptionHead{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:end;margin-bottom:10px}
+.interviewConfigOptionHead>b{font-size:12px;align-self:center}
+.q6LegendField{margin:0}
+.interviewConfigChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.interviewConfigChoices label{font-size:9px;color:#737d8c}
+.interviewConfigChoices select{width:100%;margin-top:4px}
+@media(max-width:800px){
+  .interviewConfigOptionHead{grid-template-columns:1fr}
+  .interviewConfigChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .appShell .capacitySector .specialtyOptions{grid-template-columns:1fr}
+}

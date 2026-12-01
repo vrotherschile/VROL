@@ -14,6 +14,7 @@ const VROL_LOADING_TEXT={
   login:"Verificando acceso…",
   publicData:"Cargando información pública…",
   dashboard:"Cargando panel…",
+  sessionBootstrap:"Preparando datos de tu sesión…",
   getCharacterProfile:"Cargando ficha de personaje…",
   createCharacter:"Creando personaje…",
   applyCharacterInterview:"Procesando entrevista…",
@@ -92,6 +93,8 @@ function setVROLButtonBusy(button,busy){
 function showLogin(){$("#loginModal").classList.remove("hidden");$("#loginUser").focus()}
 function hideLogin(){$("#loginModal").classList.add("hidden")}
 function closePanel(){window.location.href="index.html"}
+const VROL_MUTATING_ACTIONS=new Set(["createUser","createUniverse","updateUniverse","manageUniverseGM","deleteUniverse","createCharacter","createAdvancedCharacter","updateCharacter","saveCharacterProfile","applyCharacterInterview","spendCharacterExperience","addCharacterSkill","updateCharacterSkill","createTechnique","updateTechnique","assignTechnique","buyTechnique","closeSession","createTable","createSession","createBanner","updateBanner","createVideo","updateVideo","createPost","updatePost","saveSettings","adminSetCharacterStats"]);
+function clearSessionBootstrapCache(){state._views=null;state.characterSheets={};try{Object.keys(sessionStorage).filter(k=>k.startsWith("VROL_SESSION_BOOTSTRAP_V2_")).forEach(k=>sessionStorage.removeItem(k));}catch(e){}}
 async function api(action,data={}){
   if(API.includes("PEGAR_URL")) throw new Error("Configura la URL /exec de Apps Script en app.js.");
   showVROLLoader(VROL_LOADING_TEXT[action]||VROL_LOADING_TEXT.default);
@@ -100,12 +103,37 @@ async function api(action,data={}){
     if(!r.ok)throw new Error(`Error HTTP ${r.status}`);
     const j=await r.json();
     if(!j.ok) throw new Error(j.error||"Error de API");
+    if(VROL_MUTATING_ACTIONS.has(action))clearSessionBootstrapCache();
     return j;
-  }catch(e){
-    throw e;
-  }finally{
-    hideVROLLoader();
-  }
+  }catch(e){throw e;}finally{hideVROLLoader();}
+}
+function hydrateSessionBootstrap(boot){
+  const views=boot||{};
+  state={_views:views};
+  const chars=views.characters||{};
+  const unis=views.universes||{};
+  const tech=views.techniques||{};
+  state.characters=chars.characters||[];
+  state.characterPlayers=chars.characterPlayers||[];
+  state.characterUniverses=chars.characterUniverses||[];
+  state.characterConfig=chars.characterConfig||null;
+  state.universeGMOptions=unis.gmOptions||[];
+  state.techniques=tech.techniques||[];
+  state.techniqueUniverses=tech.universes||[];
+  state.characterSheets={};
+  (views.dashboard?.myCharacterSheets||[]).forEach(s=>{if(s?.character?.id)state.characterSheets[String(s.character.id)]=s;});
+  state.tableData=views.tables||{};
+  state.sessionData=views.sessions||{};
+  state.universeData=unis;
+  return state;
+}
+async function sessionBootstrap(){
+  const key=`VROL_SESSION_BOOTSTRAP_V2_${currentUser?.userId||currentUser?.id||currentUser?.username||"unknown"}`;
+  try{const cached=JSON.parse(sessionStorage.getItem(key)||"null");if(cached&&cached.savedAt&&cached.data){hydrateSessionBootstrap(cached.data);return cached.data;}}catch(e){}
+  const r=await api("sessionBootstrap");
+  hydrateSessionBootstrap(r.data);
+  try{sessionStorage.setItem(key,JSON.stringify({savedAt:Date.now(),data:r.data}));}catch(e){}
+  return r.data;
 }
 async function loadPublic(){
   try{
@@ -186,10 +214,11 @@ function renderShell(){
 async function navigate(view,updateHash=true){
   document.querySelectorAll(".sideBtn").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
   if(updateHash && location.hash!==`#${view}`)history.replaceState(null,"",`#${view}`);
-  const content=$("#content");
-  if(!content)return;
+  const content=$("#content");if(!content)return;
+  const cached=state._views?.[view];
+  if(cached){draw(view,cached);return;}
   content.innerHTML=`<div class="notice">Cargando...</div>`;
-  try{const r=await api("dashboard",{view});state=r.data;draw(view,r.data)}catch(e){content.innerHTML=`<div class="notice danger">${esc(e.message)}</div>`}
+  try{const r=await api("dashboard",{view});state._views=state._views||{};state._views[view]=r.data;hydrateSessionBootstrap(state._views);draw(view,r.data)}catch(e){content.innerHTML=`<div class="notice danger">${esc(e.message)}</div>`}
 }
 function head(title,sub,button=""){return `<div class="contentHeader"><div><h1>${title}</h1><p class="muted">${sub}</p></div>${button}</div>`}
 function drawDashboard(d){
@@ -202,7 +231,7 @@ function drawDashboard(d){
   $("#content").innerHTML=head("Inicio","Accesos rápidos a tus personajes y actividad.")+`<div class="kpis">${Object.entries(d.stats||{}).map(([k,v])=>`<div class="kpi"><strong>${v}</strong><span>${esc(k)}</span></div>`).join("")}</div><div class="notice"><b>Tu identidad:</b> ${esc(currentUser.role)} · Player Level ${currentUser.playerLevel} · GM Level ${currentUser.gmLevel}<br><small>ADMIN, GM y PLAYER pueden poseer personajes. La propiedad se gestiona como jugador.</small></div><section class="profileSection dashboardCharactersSection"><div class="profileSectionHead"><h2>Mis personajes</h2><span>${sheets.length} personaje(s)</span></div><div class="dashboardCharacterShortcuts">${cards||`<div class="empty">Todavía no tienes personajes. Puedes crear uno desde <b>Personajes</b>.</div>`}</div></section>`;
 }
 function draw(view,d){
- if(view==="dashboard")return $("#content").innerHTML=head("Panel VROL","Resumen de tu actividad y permisos.")+`<div class="kpis">${Object.entries(d.stats).map(([k,v])=>`<div class="kpi"><strong>${v}</strong><span>${esc(k)}</span></div>`).join("")}</div><div class="notice"><b>Tu identidad:</b> ${esc(currentUser.role)} · Player Level ${currentUser.playerLevel} · GM Level ${currentUser.gmLevel}</div>`;
+ if(view==="dashboard")return drawDashboard(d);
  if(view==="users")return drawUsers(d);
  if(view==="universes")return drawUniverses(d);
  if(view==="characters")return drawCharacters(d);
@@ -258,6 +287,20 @@ function gmOptionsHtml(selected=""){
   const options=state.universeGMOptions||[];
   return `<label>Responsable principal<select name="primaryGMUsername"><option value="">Por definir</option>${options.map(g=>`<option value="${esc(g.username)}" ${String(g.username)===String(selected)?"selected":""}>${esc(g.username)} · ${esc(g.role||"GM")}${g.role==="GM"?" · Nivel "+esc(g.gmLevel):""}</option>`).join("")}</select></label>`;
 }
+function q6ConfigEditorHtml(q6,dons){
+  const weights=[30,27,23,20];
+  const rows=Array.from({length:4},(_,r)=>{
+    const choice=(q6&&q6.choices&&q6.choices[r])||{};
+    const text=choice.text||(`Respuesta ${r+1}`);
+    const selected=Array.isArray(choice.dones)?choice.dones:[];
+    return `<div class="interviewConfigOption"><div class="interviewConfigOptionHead"><b>Opción ${r+1}</b><label class="q6LegendField">Texto que verá el jugador<input name="q6_text_${r}" value="${esc(text)}" placeholder="Frase o respuesta de la entrevista"></label></div><div class="interviewConfigChoices">${weights.map((w,c)=>`<label>${w}%<select name="q6_don_${r}_${c}">${dons.map(d=>`<option value="${esc(d)}" ${String(selected[c]||dons[c])===String(d)?"selected":""}>${esc(d)}</option>`).join("")}</select></label>`).join("")}</div></div>`;
+  }).join("");
+  return `<div class="interviewConfigGrid q6Editor">${rows}</div>`;
+}
+function readQ6Config(form){
+  const weights=[30,27,23,20];
+  return {title:String(form.q6Title||"").trim(),choices:Array.from({length:4},(_,r)=>({no:r+1,text:String(form[`q6_text_${r}`]||"").trim()||(`Respuesta ${r+1}`),dones:weights.map((_,c)=>String(form[`q6_don_${r}_${c}`]||"").trim())}))};
+}
 function universeForm(){
   const dons=CHARACTER_ELEMENTS;
   const q6Defaults=[["1er Don","2do Don","3er Don","4to Don"],["5to Don","6to Don","7mo Don","8vo Don"],["9no Don","10mo Don","1er Don","2do Don"],["3er Don","4to Don","5to Don","6to Don"]];
@@ -269,10 +312,10 @@ function universeForm(){
   <label>Nombre visible de Habilidad<input name="techniqueName" value="Habilidad" placeholder="Habilidad"></label>
   <label>Nombre de la categoría de Dones<input name="donesCategoryName" value="Dones" placeholder="Dones"></label>
   <div class="full"><div class="profileSectionHead"><h3>Nombres de las 10 características de Dones</h3><span>Genéricos por defecto · personalizables por universo</span></div><div class="formGrid compact">${dons.map((n,i)=>`<label>${esc(n)}<input name="donesName${i}" value="${esc(n)}"></label>`).join("")}</div></div>
-  <div class="full"><div class="profileSectionHead"><h3>Pregunta 6 · Dones</h3><span>Editable por universo</span></div><label class="full">Pregunta<textarea name="q6Title" rows="2">¿Qué tipo de dones te gustaría poseer?</textarea></label><div class="interviewConfigGrid">${Array.from({length:4},(_,r)=>`<div class="interviewConfigRow"><b>Opción ${r+1}</b>${[0,1,2,3].map(c=>`<label>${[30,27,23,20][c]}%<input name="q6_${r}_${c}" value="${esc(q6Defaults[r][c]||dons[c])}"></label>`).join("")}</div>`).join("")}</div></div>
+  <div class="full"><div class="profileSectionHead"><h3>Pregunta 6 · Dones</h3><span>El jugador verá la frase, no los nombres de los dones</span></div><label class="full">Pregunta<textarea name="q6Title" rows="2">¿Qué tipo de dones te gustaría poseer?</textarea></label>${q6ConfigEditorHtml({title:"¿Qué tipo de dones te gustaría poseer?",choices:q6Defaults.map((row,i)=>({no:i+1,text:`Respuesta ${i+1}`,dones:row}))},dons)}</div>
   <label class="full">Descripción<textarea name="description"></textarea></label>
   <div class="full formActions"><button class="btn primary">Crear universo</button></div></form>`;
-  $("#uf").onsubmit=async e=>{e.preventDefault();try{const fd=formData(e.target);fd.donesNames=dons.map((_,i)=>fd["donesName"+i]);fd.interviewQ6={title:fd.q6Title,choices:Array.from({length:4},(_,r)=>({no:r+1,dones:[0,1,2,3].map(c=>fd[`q6_${r}_${c}`])}))};await api("createUniverse",fd);navigate("universes");loadPublic()}catch(x){alert(x.message)}}}
+  $("#uf").onsubmit=async e=>{e.preventDefault();try{const fd=formData(e.target);fd.donesNames=dons.map((_,i)=>fd["donesName"+i]);fd.interviewQ6=readQ6Config(fd);await api("createUniverse",fd);navigate("universes");loadPublic()}catch(x){alert(x.message)}}}
 
 async function editUniverse(id){
   try{
@@ -280,10 +323,6 @@ async function editUniverse(id){
     const u=r.data;
     const dons=u.donesNames||CHARACTER_ELEMENTS;
     const q6=u.interviewQ6||{title:"¿Qué tipo de dones te gustaría poseer?",choices:[]};
-    const q6Rows=Array.from({length:4},(_,row)=>{
-      const vals=(q6.choices&&q6.choices[row]&&q6.choices[row].dones)||[];
-      return `<div class="interviewConfigRow"><b>Opción ${row+1}</b>${[0,1,2,3].map(col=>`<label>${[30,27,23,20][col]}%<input name="q6_${row}_${col}" value="${esc(vals[col]||dons[col]||CHARACTER_ELEMENTS[col])}"></label>`).join("")}</div>`;
-    }).join("");
     const gmList=(u.assignedGMs||[]).map(g=>`<div class="dataRow"><div class="main"><b>${esc(g.username)}</b><small>GM autorizado para mesas y cambios del universo.</small></div><button class="btn ghost" onclick="manageUniverseGMUI('${esc(u.id)}','REMOVE','${esc(g.username)}')">Quitar</button></div>`).join("");
     $("#content").innerHTML=head("Administrar universo",esc(u.name),`<button class="btn ghost" onclick="navigate('universes')">← Volver</button>`)+`
       <form id="uf" class="formGrid">
@@ -293,7 +332,7 @@ async function editUniverse(id){
         <label>Nombre visible de Habilidad<input name="techniqueName" value="${esc(u.techniqueName||"Habilidad")}"></label>
         <label>Nombre de la categoría de Dones<input name="donesCategoryName" value="${esc(u.donesCategoryName||"Dones")}"></label>
         <div class="full"><div class="profileSectionHead"><h3>Nombres de las 10 características de Dones</h3><span>El universo define su propio lenguaje</span></div><div class="formGrid compact">${CHARACTER_ELEMENTS.map((n,i)=>`<label>${esc(n)}<input name="donesName${i}" value="${esc(dons[i]||n)}"></label>`).join("")}</div></div>
-        <div class="full"><div class="profileSectionHead"><h3>Pregunta 6 · Dones</h3><span>Editable para este universo</span></div><label class="full">Pregunta<textarea name="q6Title" rows="2">${esc(q6.title||"¿Qué tipo de dones te gustaría poseer?")}</textarea></label><div class="interviewConfigGrid">${q6Rows}</div></div>
+        <div class="full"><div class="profileSectionHead"><h3>Pregunta 6 · Dones</h3><span>El jugador verá la frase, no los nombres de los dones</span></div><label class="full">Pregunta<textarea name="q6Title" rows="2">${esc(q6.title||"¿Qué tipo de dones te gustaría poseer?")}</textarea></label>${q6ConfigEditorHtml(q6,dons)}</div>
         <label>Estado<select name="status"><option>ACTIVE</option><option>INACTIVE</option></select></label>
         <label class="full">Descripción<textarea name="description">${esc(u.description||"")}</textarea></label>
         <div class="full formActions"><button class="btn primary">Guardar cambios</button><button type="button" class="btn" onclick="deleteUniverse('${esc(u.id)}')">Eliminar</button></div>
@@ -308,7 +347,7 @@ async function editUniverse(id){
       try{
         const fd=formData(e.target);
         fd.donesNames=CHARACTER_ELEMENTS.map((_,i)=>fd["donesName"+i]);
-        fd.interviewQ6={title:fd.q6Title,choices:Array.from({length:4},(_,row)=>({no:row+1,dones:[0,1,2,3].map(col=>fd[`q6_${row}_${col}`])}))};
+        fd.interviewQ6=readQ6Config(fd);
         await api("updateUniverse",{id,...fd});
         navigate("universes");
         loadPublic();
@@ -337,7 +376,7 @@ async function advancedCharacterForm(){
   const traitRows=CHARACTER_TRAITS.map(n=>`<label class="adminXpRow limitRow"><span>${esc(n)}<small>Límite genético</small></span><input class="creationLimitInput" data-limit-cat="traits" data-limit-target="${esc(n)}" type="number" min="0" max="10" step="1" value="8"></label>`).join('');
   const treeRows=CHARACTER_TREE.map(n=>`<label class="adminXpRow limitRow"><span>${esc(n)}<small>Límite genético</small></span><input class="creationLimitInput" data-limit-cat="tree" data-limit-target="${esc(n)}" type="number" min="0" max="10" step="1" value="8"></label>`).join('');
   const html=head("Creador avanzado","ADMIN · creación sin entrevista y con límites personalizados.",`<button class="btn ghost" onclick="navigate('characters')">← Volver</button>`)+`<section class="editorCard adminAdvancedCard"><div class="profileSectionHead"><h3>Creación administrativa</h3><span>ADMIN · puede personalizar límites</span></div><div class="formGrid compact"><label>Nombre<input id="advName"></label><label>Edad inicial<select id="advAge">${Array.from({length:41},(_,i)=>i+10).map(a=>`<option value="${a}">${a} años · ${creationExpText(a)} EXP</option>`).join('')}</select></label><label>Jugador<select id="advPlayer"><option value="">Seleccionar jugador...</option>${players.map(p=>`<option value="${esc(p.username)}">${esc(p.username)}</option>`).join('')}</select></label><label>Universo<select id="advUniverse"><option value="">Seleccionar universo...</option>${universes.map(u=>`<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</select></label><label class="full">Descripción<textarea id="advDescription"></textarea></label></div>
-  <section class="profileSection"><div class="profileSectionHead"><h3>Límites genéticos de creación</h3><span id="limit48Status">48 / 48 puntos</span></div><p class="muted">Por defecto cada grupo suma 48 puntos. ADMIN puede definir una distribución personalizada. Activar “Romper 48” permite personajes no humanos o excepcionales y habilita hasta 60 puntos.</p><label class="choiceCard"><input id="advBreak48" type="checkbox" onchange="updateAdvancedLimitTotals()"><span><b>Romper límite genético de 48</b><small>Solo ADMIN · permite 49–60 puntos y elimina el tope de 4 puntos por objetivo durante la creación avanzada.</small></span></label><div class="limitGrid"><div><h4>Capacidades Principales</h4><div class="adminXpGrid">${traitRows}</div><strong id="traitLimitTotal">48 / 48</strong></div><div><h4>Árbol de Energía</h4><div class="adminXpGrid">${treeRows}</div><strong id="treeLimitTotal">48 / 48</strong></div></div></section>
+  <section class="profileSection"><div class="profileSectionHead"><h3>Límites genéticos de creación</h3><span id="limit48Status">48 / 48 puntos</span></div><p class="muted">Por defecto cada grupo suma 48 puntos. ADMIN puede definir una distribución personalizada. Activar “Romper 48” permite personajes no humanos o excepcionales y habilita hasta 60 puntos.</p><label class="choiceCard"><input id="advBreak48" type="checkbox" onchange="updateAdvancedLimitTotals()"><span><b>Romper límite genético de 48</b><small>Solo ADMIN · permite 49–60 puntos y permite una distribución genética excepcional de hasta 60 puntos.</small></span></label><div class="limitGrid"><div><h4>Capacidades Principales</h4><div class="adminXpGrid">${traitRows}</div><strong id="traitLimitTotal">48 / 48</strong></div><div><h4>Árbol de Energía</h4><div class="adminXpGrid">${treeRows}</div><strong id="treeLimitTotal">48 / 48</strong></div></div></section>
   <div class="xpCounterCard"><span>EXP total asignada</span><strong id="advXpTotal">0 EXP</strong><small>Se actualiza mientras asignas EXP.</small></div><div class="adminXpGrid">${rows}</div><section class="profileSection"><div class="profileSectionHead"><h3>Habilidades avanzadas</h3><span>Creación administrativa</span></div><div id="advSkills"></div><button type="button" class="btn" onclick="addAdvancedSkillRow()">+ Técnica / Habilidad</button></section><div class="formActions"><button class="btn primary" onclick="submitAdvancedCharacter()">Crear personaje avanzado</button></div></section>`;
   $("#content").innerHTML=html;
   document.querySelectorAll('.adminXpInput').forEach(el=>el.addEventListener('input',updateAdvancedXpTotal));
@@ -425,7 +464,7 @@ function characterStatCard(name,obj,specialty="",withSpecialty=false,dataKey="",
 }
 function characterSection(title,items,map,specialties=false,displayNames={},limits={},editableId=""){
   const totalExp=items.reduce((n,k)=>n+Number(map?.[k]?.exp||0),0);
-  return `<section class="profileSection"><div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div><div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div></section>`;
+  const slug=String(title).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-");return `<section class="profileSection capacitySector sector-${slug}"><div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div><div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div></section>`;
 }
 function creationExpText(age){
   const a=Math.max(10,Math.min(50,Number(age)||10)),rows={10:10000,20:14000,30:17000,40:19000,50:20000},pts=[10,20,30,40,50];
@@ -437,8 +476,9 @@ function categoryLabel(k,universeConfig={}){return ({core:"Salud / Energía / Ca
 function characterEditor(id){
   (async()=>{
     try{
-      const r=await api("getCharacterProfile",{id});
-      const d=r.data, p=d.profile, c=d.character;
+      let d=state.characterSheets?.[String(id)];
+      if(!d){const r=await api("getCharacterProfile",{id});d=r.data;state.characterSheets=state.characterSheets||{};state.characterSheets[String(id)]=d;}
+      const p=d.profile, c=d.character;
       // La configuración de entrevista debe provenir del universo del personaje.
       // No dependemos de la configuración que pudiera quedar en memoria desde otra vista/universo.
       state.characterConfig=d.characterConfig||state.characterConfig||{};
@@ -468,8 +508,8 @@ function characterEditor(id){
         return;
       }
       html+=`<section class="editorCard"><div class="profileSectionHead"><h3>Experiencia Disponible</h3><span>EXP ganada: ${Number(p.experienceEarned||0).toLocaleString("es-CL")}</span></div><div class="xpHero"><strong>${Number(p.experienceAvailable||0).toLocaleString("es-CL")}</strong><span>EXP Disponible</span></div><div class="xpPools">${Object.entries(d.categoryPools||{}).map(([k,v])=>`<div class="xpPool"><b>${esc(categoryLabel(k,uc))}</b><span>${v.remaining.toLocaleString("es-CL")} / ${v.pool.toLocaleString("es-CL")}</span><small>${Math.round(((v.pool-v.remaining)/(v.pool||1))*100)}% utilizado</small></div>`).join("")}</div></section>`;
-      const lim=d.creationLimits||{}; const dh=d.derived?.health??100, de=d.derived?.energy??100; const limitsPending=!p.creationComplete && String(p.creationMode)!=="ADMIN_ADVANCED";
-      html+=`<section class="editorCard"><div class="profileSectionHead"><h3>Límites de creación y valores derivados</h3><span>${limitsPending?'Se determinan por la entrevista':(lim.override?'Límite genético personalizado / ADMIN':'Límite genético 48 puntos')}</span></div><div class="derivedGrid"><div class="derivedCard"><span>Salud máxima</span><b>${dh}</b><small>100 base + fórmula SUR · EXP Salud: ${Number(p.healthExp||0)}/1000</small></div><div class="derivedCard"><span>Energía máxima</span><b>${de}</b><small>100 base + fórmula SUR · EXP Energía: ${Number(p.energyExp||0)}/1000</small></div></div>${limitsPending?`<p class="muted">La primera pregunta establecerá automáticamente los 48 puntos de límites genéticos de las Capacidades Principales y sus 48 puntos homólogos del Árbol de la Energía.</p>`:`<div class="limitGrid"><div><h4>Capacidades · ${lim.traitTotal||48}/${lim.override?lim.traitTotal||48:48}</h4><div class="limitChips">${Object.entries(lim.traits||{}).map(([k,v])=>`<span class="specialtyChip">${esc(k)}: ${v}</span>`).join('')}</div></div><div><h4>Árbol · ${lim.treeTotal||48}/${lim.override?lim.treeTotal||48:48}</h4><div class="limitChips">${Object.entries(lim.tree||{}).map(([k,v])=>`<span class="specialtyChip">${esc(k)}: ${v}</span>`).join('')}</div></div></div>`}</section>`;
+      const lim=d.geneticLimits||{}; const dh=d.derived?.health??100, de=d.derived?.energy??100; const limitsPending=!p.creationComplete && String(p.creationMode)!=="ADMIN_ADVANCED";
+      html+=`<section class="editorCard"><div class="profileSectionHead"><h3>Límites genéticos y valores derivados</h3><span>${limitsPending?'Se determinan por la entrevista':(lim.override?'Límite genético personalizado / ADMIN':'Límite genético 48 puntos')}</span></div><div class="derivedGrid"><div class="derivedCard"><span>Salud máxima</span><b>${dh}</b><small>100 base + fórmula SUR · EXP Salud: ${Number(p.healthExp||0)}/1000</small></div><div class="derivedCard"><span>Energía máxima</span><b>${de}</b><small>100 base + fórmula SUR · EXP Energía: ${Number(p.energyExp||0)}/1000</small></div></div>${limitsPending?`<p class="muted">La primera pregunta establecerá automáticamente los 48 puntos de límites genéticos de las Capacidades Principales y sus 48 puntos homólogos del Árbol de la Energía.</p>`:`<div class="limitGrid"><div><h4>Capacidades · ${lim.traitTotal||48}/${lim.override?lim.traitTotal||48:48}</h4><div class="limitChips">${Object.entries(lim.traits||{}).map(([k,v])=>`<span class="specialtyChip">${esc(k)}: ${v}</span>`).join('')}</div></div><div><h4>Árbol · ${lim.treeTotal||48}/${lim.override?lim.treeTotal||48:48}</h4><div class="limitChips">${Object.entries(lim.tree||{}).map(([k,v])=>`<span class="specialtyChip">${esc(k)}: ${v}</span>`).join('')}</div></div></div>`}</section>`;
       if(!p.creationComplete){
         html+=`<section class="editorCard interviewCard"><div class="profileSectionHead"><h3>Entrevista de Creación</h3><span>Distribución inicial de EXP</span></div><p class="muted">La entrevista es universal para cualquier universo. Tus respuestas determinan límites genéticos y distribución de la EXP inicial.</p><div id="interviewForm">${interview.map(q=>`<fieldset class="interviewQuestion"><legend>${q.no}. ${esc(q.title)}</legend><p>${esc(q.text)}</p><div class="choiceGrid">${q.choices.map(ch=>`<label class="choiceCard"><input type="radio" name="q${q.no}" value="${ch.no}"><span><b>${esc(ch.text)}</b></span></label>`).join("")}</div></fieldset>`).join("")}<div class="formActions"><button class="btn primary" onclick="submitCharacterInterview('${c.id}')">Finalizar entrevista y asignar ${Number(p.creationExp||0).toLocaleString("es-CL")} EXP</button></div></div></section>`;
       } else {
@@ -480,7 +520,7 @@ function characterEditor(id){
       html+=characterSection("Árbol de la Energía",CHARACTER_TREE,d.tree,false,{},lim.tree||{},c.id);
       html+=characterSection(uc.donesCategoryName||"Dones",CHARACTER_ELEMENTS,d.elements,false,Object.fromEntries(CHARACTER_ELEMENTS.map((k,i)=>[k,(uc.donesNames||CHARACTER_ELEMENTS)[i]||k])));
       html+=`<section class="editorCard"><div class="profileSectionHead"><h3>Salud y ${esc(uc.energyName||"Energía")}</h3><span>Estado actual / total</span></div><div class="vitalsGrid"><div class="vitalCard"><div><span>Salud Actual / Total</span><b>${Number(d.vitals?.currentHealth??d.derived?.health??100)} / ${Number(d.derived?.health??100)}</b></div>${lifeBar(d.vitals?.currentHealth??d.derived?.health??100,d.derived?.health??100)}</div><div class="vitalCard"><div><span>${esc(uc.energyName||"Energía")} Actual / Total</span><b>${Number(d.vitals?.currentEnergy??d.derived?.energy??100)} / ${Number(d.derived?.energy??100)}</b></div>${lifeBar(d.vitals?.currentEnergy??d.derived?.energy??100,d.derived?.energy??100)}</div></div><div class="formGrid compact"><label>EXP Salud<input id="healthExp" type="number" min="0" max="1000" step="10" value="${Number(p.healthExp||0)}"></label><label>EXP ${esc(uc.energyName||"Energía")}<input id="energyExp" type="number" min="0" max="1000" step="10" value="${Number(p.energyExp||0)}"></label></div><div class="formActions"><button class="btn" onclick="saveCharacterIdentity('${c.id}',true)">Guardar Salud / ${esc(uc.energyName||"Energía")}</button></div></section>`;
-      if(currentUser.role==="ADMIN")html+=`<section class="editorCard adminDirectCard"><div class="profileSectionHead"><h3>Administración directa de EXP</h3><span>Solo ADMIN · sin límite global</span></div><p class="muted">Permite corregir o construir personajes avanzados directamente. Cada objetivo conserva el máximo de 1.000 EXP.</p><div class="adminXpGrid">${CHARACTER_TRAITS.concat(["Salud","Energía"]).map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="core" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.traits||{})[n]?.exp||0)}"></label>`).join("")}${CHARACTER_CAPACITIES.slice(0,8).map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="talents" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.capacities||{})[n]?.exp||0)}"></label>`).join("")}${CHARACTER_CAPACITIES.slice(8).map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="knowledge" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.capacities||{})[n]?.exp||0)}"></label>`).join("")}${CHARACTER_TREE.map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="tree" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.tree||{})[n]?.exp||0)}"></label>`).join("")}${CHARACTER_ELEMENTS.map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="elements" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.elements||{})[n]?.exp||0)}"></label>`).join("")}</div><section class="profileSection"><div class="profileSectionHead"><h3>Habilidades existentes</h3><span>Edición directa ADMIN</span></div><div class="skillList">${(d.skills||[]).map(sk=>`<div class="skillRow adminSkillEdit"><input class="adminSkillName" data-id="${esc(sk.id)}" value="${esc(sk.name||"")}"><input class="adminSkillExp" data-id="${esc(sk.id)}" type="number" min="0" max="1000" step="10" value="${Number(sk.exp||0)}"></div>`).join("")||`<div class="empty">No hay técnicas ni habilidades existentes.</div>`}</div></section><section class="profileSection"><div class="profileSectionHead"><h3>Límites manuales</h3><span>ADMIN</span></div><label class="choiceCard"><input id="editBreak48" type="checkbox" ${lim.override?"checked":""}><span><b>Romper límite de 48</b><small>Permite 49–60 puntos por grupo.</small></span></label><div class="limitGrid"><div><h4>Capacidades</h4><div class="adminXpGrid">${CHARACTER_TRAITS.map(n=>`<label class="adminXpRow limitRow"><span>${esc(n)}</span><input class="editLimitInput" data-cat="traits" data-target="${esc(n)}" type="number" min="0" max="10" value="${Number(lim.traits?.[n]||8)}"></label>`).join("")}</div></div><div><h4>Árbol</h4><div class="adminXpGrid">${CHARACTER_TREE.map(n=>`<label class="adminXpRow limitRow"><span>${esc(n)}</span><input class="editLimitInput" data-cat="tree" data-target="${esc(n)}" type="number" min="0" max="10" value="${Number(lim.tree?.[n]||8)}"></label>`).join("")}</div></div></div></section><div class="formActions"><button class="btn primary" onclick="saveAdminCharacterStats('${c.id}')">Guardar EXP administrativa</button></div></section>`;
+      if(currentUser.role==="ADMIN")html+=`<section class="editorCard adminDirectCard"><div class="profileSectionHead"><h3>Administración directa de EXP</h3><span>Solo ADMIN · sin límite global</span></div><p class="muted">Permite corregir o construir personajes avanzados directamente. Cada objetivo conserva el máximo de 1.000 EXP.</p><div class="adminXpGrid">${CHARACTER_TRAITS.concat(["Salud","Energía"]).map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="core" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.traits||{})[n]?.exp||0)}"></label>`).join("")}${CHARACTER_CAPACITIES.slice(0,8).map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="talents" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.capacities||{})[n]?.exp||0)}"></label>`).join("")}${CHARACTER_CAPACITIES.slice(8).map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="knowledge" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.capacities||{})[n]?.exp||0)}"></label>`).join("")}${CHARACTER_TREE.map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="tree" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.tree||{})[n]?.exp||0)}"></label>`).join("")}${CHARACTER_ELEMENTS.map(n=>`<label class="adminXpRow"><span>${esc(n)}</span><input class="directXpInput" data-cat="elements" data-target="${esc(n)}" type="number" min="0" max="1000" step="10" value="${Number((d.elements||{})[n]?.exp||0)}"></label>`).join("")}</div><section class="profileSection"><div class="profileSectionHead"><h3>Habilidades existentes</h3><span>Edición directa ADMIN</span></div><div class="skillList">${(d.skills||[]).map(sk=>`<div class="skillRow adminSkillEdit"><input class="adminSkillName" data-id="${esc(sk.id)}" value="${esc(sk.name||"")}"><input class="adminSkillExp" data-id="${esc(sk.id)}" type="number" min="0" max="1000" step="10" value="${Number(sk.exp||0)}"></div>`).join("")||`<div class="empty">No hay técnicas ni habilidades existentes.</div>`}</div></section><section class="profileSection"><div class="profileSectionHead"><h3>Límites genéticos</h3><span>ADMIN</span></div><label class="choiceCard"><input id="editBreak48" type="checkbox" ${lim.override?"checked":""}><span><b>Romper límite de 48</b><small>Permite 49–60 puntos por grupo.</small></span></label><div class="limitGrid"><div><h4>Capacidades</h4><div class="adminXpGrid">${CHARACTER_TRAITS.map(n=>`<label class="adminXpRow limitRow"><span>${esc(n)}</span><input class="editLimitInput" data-cat="traits" data-target="${esc(n)}" type="number" min="0" max="10" value="${Number(lim.traits?.[n]||8)}"></label>`).join("")}</div></div><div><h4>Árbol</h4><div class="adminXpGrid">${CHARACTER_TREE.map(n=>`<label class="adminXpRow limitRow"><span>${esc(n)}</span><input class="editLimitInput" data-cat="tree" data-target="${esc(n)}" type="number" min="0" max="10" value="${Number(lim.tree?.[n]||8)}"></label>`).join("")}</div></div></div></section><div class="formActions"><button class="btn primary" onclick="saveAdminCharacterStats('${c.id}')">Guardar EXP administrativa</button></div></section>`;
       html+=`<section class="editorCard"><div class="profileSectionHead"><h3>Habilidades</h3><span>Desarrollo individual</span></div><div class="skillList">${(d.skills||[]).map(sk=>`<div class="skillRow"><div><b>${esc(sk.name)}</b><small>${Number(sk.exp||0)}/1000 EXP</small></div><div class="skillBar"><span style="width:${Math.min(100,Number(sk.exp||0)/10)}%"></span></div></div>`).join("")||`<div class="empty">Todavía no hay habilidades.</div>`}</div><div class="formGrid compact skillForm"><label>Nueva técnica / habilidad<input id="newSkillName" placeholder="Ej. Kenjutsu"></label><label>EXP inicial<input id="newSkillExp" type="number" min="10" max="1000" step="10" value="10"></label><div class="formActions"><button class="btn" onclick="addCharacterSkillUI('${c.id}')">Añadir técnica / habilidad</button></div></div></section>`;
       html+=renderTechniqueSection(c,d,uc);
       html+=`<section class="editorCard"><div class="profileSectionHead"><h3>Historial de experiencia</h3><span>${(d.xpLogs||[]).length} movimientos</span></div><div class="dataList compactList">${(d.xpLogs||[]).slice(-30).reverse().map(x=>`<div class="dataRow"><div class="main"><b>${esc(x.sourceType||"MOVIMIENTO")}</b><small>${esc(x.note||"")} · ${esc(x.category||"")}</small></div><span class="status">${Number(x.amount||0)>0?"+":""}${Number(x.amount||0)} EXP</span></div>`).join("")||`<div class="empty">Sin movimientos todavía.</div>`}</div></section>`;
@@ -502,7 +542,7 @@ function saveAdminCharacterStats(id){
   const traitTotal=Object.values(traits).reduce((a,b)=>a+b,0), treeTotal=Object.values(tree).reduce((a,b)=>a+b,0);
   if(!break48&&(traitTotal!==48||treeTotal!==48))return alert("Los límites genéticos deben sumar exactamente 48 puntos.");
   if(break48&&(traitTotal<49||traitTotal>60||treeTotal<49||treeTotal>60))return alert("Al romper 48, cada grupo debe sumar entre 49 y 60 puntos.");
-  (async()=>{try{const r=await api("adminSetCharacterStats",{id,allocations,skills,creationLimits:{break48,traits,tree,traitTotal,treeTotal,reason:break48?"ADMIN: límite genético personalizado superior a 48":"Límites manuales de creación"}});alert("EXP administrativa guardada. Total: "+Number(r.totalExp||0).toLocaleString("es-CL")+" EXP");characterEditor(id)}catch(e){alert(e.message)}})();
+  (async()=>{try{const r=await api("adminSetCharacterStats",{id,allocations,skills,geneticLimits:{break48,traits,tree,traitTotal,treeTotal,reason:break48?"ADMIN: límite genético personalizado superior a 48":"Límites genéticos definidos por ADMIN"}});alert("EXP administrativa guardada. Total: "+Number(r.totalExp||0).toLocaleString("es-CL")+" EXP");characterEditor(id)}catch(e){alert(e.message)}})();
 }
 function saveCharacterIdentity(id,includeHealth=false){
   (async()=>{try{const specialties=[...document.querySelectorAll('.specialtySelect')].map(x=>({capacity:x.dataset.capacity,specialty:x.value}));const payload={id,name:$("#ceName")?.value,description:$("#ceDescription")?.value,origin:$("#ceOrigin")?.value,appearance:$("#ceAppearance")?.value,personality:$("#cePersonality")?.value,motivation:$("#ceMotivation")?.value,age:Number($("#ceAge")?.value||10),specialties};if(includeHealth){payload.healthExp=Number($("#healthExp")?.value||0);payload.energyExp=Number($("#energyExp")?.value||0)}const r=await api("saveCharacterProfile",payload);alert("Ficha guardada.");characterEditor(id)}catch(e){alert(e.message)}})();}
@@ -546,17 +586,28 @@ function addCharacterSkillUI(id){
 function spendCharacterXP(id){
   (async()=>{try{const r=await api("spendCharacterExperience",{id,category:$("#xpCategory").value,target:$("#xpTarget").value,amount:Number($("#xpAmount").value||0)});alert("EXP asignada correctamente.");characterEditor(id)}catch(e){alert(e.message)}})();
 }
+async function openCharacterSheetById(id){
+  const c=(state.characters||[]).find(x=>String(x.id)===String(id)) || (state.characterSheets?.[String(id)]?.character);
+  if(!c)return alert("Personaje no encontrado");
+  return openCharacterSheet(c);
+}
 async function openCharacterSheet(c){
-  try{const r=await api("getCharacterProfile",{id:c.id});return openCharacterSheetData(r.data);}catch(e){$("#content").innerHTML=`<div class="notice danger">${esc(e.message)}</div>`;return;}
+  try{
+    const cached=state.characterSheets?.[String(c.id)];
+    if(cached)return openCharacterSheetData(cached);
+    const r=await api("getCharacterProfile",{id:c.id});
+    state.characterSheets=state.characterSheets||{};state.characterSheets[String(c.id)]=r.data;
+    return openCharacterSheetData(r.data);
+  }catch(e){$("#content").innerHTML=`<div class="notice danger">${esc(e.message)}</div>`;return;}
 }
 async function openCharacterSheetData(d){
   const c=d.character,p=d.profile,uc=d.universeConfig||{},derived=d.derived||{},vitals=d.vitals||{};
   const body=vitals.bodyHealth||{};
   const core=d.traits||{},caps=d.capacities||{},tree=d.tree||{},elements=d.elements||{};
   const talentNames=CHARACTER_CAPACITIES.slice(0,8),knowledgeNames=CHARACTER_CAPACITIES.slice(8);
-  const limitTraits=d.creationLimits?.traits||{},limitTree=d.creationLimits?.tree||{};
+  const limitTraits=d.geneticLimits?.traits||{},limitTree=d.geneticLimits?.tree||{};
   const traitOptions=CHARACTER_TRAITS.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");
-  const secondOptions=[...talentNames,...knowledgeNames].map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  const secondOptions=[...talentNames,...knowledgeNames].map(n=>{const sp=(caps?.[n]?.specialties||[]);return `<option value="${esc(n)}">${esc(n)}${sp.length?" · ★ "+esc(sp.join(", ")):""}</option>`}).join("");
   const bodyLabels={Cabeza:"Cabeza",BrazoIzquierdo:"Brazo izquierdo",BrazoDerecho:"Brazo derecho",Tronco:"Tronco",PiernaIzquierda:"Pierna izquierda",PiernaDerecha:"Pierna derecha"};
   const bodyCards=Object.entries(bodyLabels).map(([k,label])=>{const b=body[k]||{current:0,total:0,percent:0};return `<div class="bodyHealthCard"><div><b>${esc(label)}</b><span>${b.percent}% de Salud</span></div>${lifeBar(b.current,b.total)}</div>`}).join("");
   $("#content").innerHTML=head("Ficha de personaje",esc(c.name),`<button class="btn ghost" onclick="navigate('characters')">← Volver</button>`)+`<div class="characterSheet">
@@ -564,7 +615,7 @@ async function openCharacterSheetData(d){
     <div class="profileHero"><div class="profilePortrait"><div>VROL</div></div><div class="profileIdentity"><span class="tag">PERSONAJE · ${esc(c.status)}</span><h2>${esc(c.name)}</h2><p>Edad inicial: ${p.age} · ${esc(c.universeName||"Universo")}</p><small>Código: ${esc(c.characterCode)} · Jugador: ${esc(c.playerUsername||"Sin asignar")}</small><p class="profileHistory">${esc(c.description||"Sin historia registrada.")}</p></div></div>
     <section class="profileSection"><div class="profileSectionHead"><h3>Salud y ${esc(uc.energyName||"Energía")}</h3><span>Estado actual</span></div><div class="vitalsGrid"><div class="vitalCard"><div><span>Salud Actual</span><b>${Number(vitals.currentHealth??derived.health??100)}</b><small>Salud Total · ${Number(derived.health??100)}</small></div>${lifeBar(vitals.currentHealth??derived.health??100,derived.health??100)}</div><div class="vitalCard"><div><span>${esc(uc.energyName||"Energía")} Actual</span><b>${Number(vitals.currentEnergy??derived.energy??100)}</b><small>${esc(uc.energyName||"Energía")} Total · ${Number(derived.energy??100)}</small></div>${lifeBar(vitals.currentEnergy??derived.energy??100,derived.energy??100)}</div></div></section>
     <section class="profileSection"><div class="profileSectionHead"><h3>Partes del cuerpo</h3><span>Distribución de Salud Total</span></div><div class="bodyHealthGrid">${bodyCards}</div></section>
-    <div class="derivedGrid"><div class="derivedCard"><span>Iniciativa</span><b>${Number(derived.initiative||0).toFixed(2).replace(/\.00$/,"")}</b><small>Velocidad + Inteligencia</small></div><div class="derivedCard"><span>Alerta Natural</span><b>${Number(derived.naturalAlert||0).toFixed(2).replace(/\.00$/,"")}</b><small>Inteligencia + Alerta</small></div><div class="derivedCard"><span>EXP Disponible</span><b>${Number(p.experienceAvailable||0).toLocaleString("es-CL")}</b><small>15% reservado para Habilidades + excedentes de límites</small></div></div>
+    <div class="derivedGrid"><div class="derivedCard"><span>Iniciativa</span><b>${Number(derived.initiative||0).toFixed(2).replace(/\.00$/,"")}</b><small>Velocidad + Inteligencia</small></div><div class="derivedCard"><span>Alerta Natural</span><b>${Number(derived.naturalAlert||0).toFixed(2).replace(/\.00$/,"")}</b><small>Inteligencia + Alerta</small></div><div class="derivedCard"><span>EXP Disponible</span><b>${Number(p.experienceAvailable||0).toLocaleString("es-CL")}</b><small>15% reservado para Habilidades</small></div></div>
     ${characterSection("Capacidades Principales",CHARACTER_TRAITS,core,false,{},limitTraits)}
     ${characterSection("Talentos",talentNames,caps,true,{},{},"")}
     ${characterSection("Conocimientos",knowledgeNames,caps,true,{},{},"")}
@@ -577,7 +628,7 @@ async function openCharacterSheetData(d){
 }
 function rollCombinedCharacter(id){
   const trait=$("#rollTrait")?.value,skill=$("#rollSkill")?.value,result=$("#combinedRollResult");if(!trait||!skill||!result)return;
-  (async()=>{try{const r=await api("getCharacterProfile",{id});const d=r.data;const t=Math.floor(Number(d.traits?.[trait]?.exp||0)/100);const s=Math.floor(Number(d.capacities?.[skill]?.exp||0)/100);const d10=Math.floor(Math.random()*10)+1;const total=t+s+d10;result.innerHTML=`<b>${total}</b><span>${total*10}%</span><small>${esc(trait)} ${t} + ${esc(skill)} ${s} + D10 ${d10}</small>`;}catch(e){alert(e.message)}})();
+  (async()=>{try{const r=await api("getCharacterProfile",{id});const d=r.data;const t=Math.floor(Number(d.traits?.[trait]?.exp||0)/100);const s=Math.floor(Number(d.capacities?.[skill]?.exp||0)/100);const specialties=d.capacities?.[skill]?.specialties||[];const d10=Math.floor(Math.random()*10)+1;const total=t+s+d10;const specText=specialties.length?` · Especialidad: ${esc(specialties.join(", "))}`:"";result.innerHTML=`<b>${total}</b><span>${total*10}%</span><small>${esc(trait)} ${t} + ${esc(skill)} ${s} + D10 ${d10}${specText}</small>`;}catch(e){alert(e.message)}})();
 }
 function renderTechniqueSection(c,d,uc){const techs=d.techniques||[];const p=d.profile||{};const isOwner=String(c?.playerUserId||"")===String(currentUser.userId);const canGM=currentUser.role==="ADMIN"||currentUser.role==="GM";return `<section class="editorCard techniqueLibraryCard"><div class="profileSectionHead"><h3>${esc(uc.techniqueName||"Técnicas")} y Habilidades</h3><span>Biblioteca del universo · ${techs.length} disponible(s)</span></div><p class="muted">Nivel 1–5 · dominio máximo 100/200/300/400/500 EXP · precisión por dominio y hasta 1–5 efectos sobre el campo Efecto.</p><div class="techniqueList">${techs.map(t=>{const cfg=state.characterConfig?.techniqueLevels?.find(x=>Number(x.level)===Number(t.level))||{};const bought=t.owned&&Number(t.characterTechniqueExp||0)>0;return `<div class="techniqueCard"><div><span class="tag">NIVEL ${t.level}</span><h4>${esc(t.name)}</h4><p>${esc(t.description||"Sin descripción")}</p><small>${t.expMax} EXP · precisión +1 cada ${t.precisionStep} EXP · máximo ${t.maxEnergy} ${esc(uc.energyName||"Energía")} · ${t.maxEffects} efecto(s)</small></div><div class="techniqueActions">${isOwner&&!bought?`<button class="btn primary" onclick="buyTechniqueUI('${c.id}','${t.id}')">Comprar · ${t.expMax} EXP</button>`:bought?`<span class="status">ADQUIRIDA</span>`:canGM?`<button class="btn ghost" onclick="assignTechniqueUI('${c.id}','${t.id}')">Asignar</button>`:`<span class="status">DISPONIBLE</span>`}</div></div>`}).join("")||`<div class="empty">No hay técnicas disponibles en este universo.</div>`}</div></section>`;}
 function renderTechniqueSheetSection(d,uc){return `<section class="profileSection"><div class="profileSectionHead"><h3>${esc(uc.techniqueName||"Técnicas")} y Habilidades adquiridas</h3><span>${(d.techniques||[]).filter(t=>t.owned&&Number(t.characterTechniqueExp||0)>0).length}</span></div><div class="techniqueList">${(d.techniques||[]).filter(t=>t.owned&&Number(t.characterTechniqueExp||0)>0).map(t=>`<div class="techniqueCard"><div><span class="tag">NIVEL ${t.level}</span><h4>${esc(t.name)}</h4><p>${esc(t.description||"")}</p><small>${t.characterTechniqueExp}/${t.expMax} EXP · precisión máxima ${t.precisionAtMax}</small></div></div>`).join("")||`<span class="muted">Sin técnicas adquiridas.</span>`}</div></section>`;}
@@ -650,23 +701,23 @@ async function sessionForm(){
     $("#sf").onsubmit=async e=>{e.preventDefault();try{const fd=formData(e.target);fd.characterIds=[...e.target.querySelectorAll('input[name="characterIds"]:checked')].map(x=>x.value);await api("createSession",fd);navigate("sessions")}catch(x){alert(x.message)}};
   }catch(e){$("#content").innerHTML=`<div class="notice danger">${esc(e.message)}</div>`}
 }
-async function logout(){try{await api("logout")}catch(e){}localStorage.removeItem("VROL_TOKEN");localStorage.removeItem("VROL_USER");token="";currentUser=null;window.location.href="index.html"}
+async function logout(){try{await api("logout")}catch(e){}clearSessionBootstrapCache();localStorage.removeItem("VROL_TOKEN");localStorage.removeItem("VROL_USER");token="";currentUser=null;window.location.href="index.html"}
 
 document.addEventListener("DOMContentLoaded",()=>ensureVROLLoader());
 
 if($("#authApp")){
   if(!token||!currentUser){window.location.href="index.html";}
   else{
-    try{
+    (async()=>{try{
       renderShell();
+      setVROLLoaderMessage("Preparando tu sesión…");
+      await sessionBootstrap();
       const initial=(location.hash||"#dashboard").slice(1)||"dashboard";
       navigate(initial,false);
     }catch(err){
       const content=$("#content");
       if(content) content.innerHTML=`<div class="notice danger"><b>Error al cargar el panel.</b><br>${esc(err.message||err)}</div>`;
       console.error("VROL app boot:",err);
-    }
+    }})();
   }
-}else{
-  loadPublic();
-}
+}else{loadPublic();}
