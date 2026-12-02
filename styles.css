@@ -49,7 +49,6 @@
 .diceResult{min-height:110px;margin-top:14px;border:1px solid #222933;border-radius:10px;background:#050608;display:flex;align-items:center;justify-content:center;gap:18px;text-align:center;padding:18px}
 .diceNumber{width:70px;height:70px;display:grid;place-items:center;border-radius:16px;background:#e9edf2;color:#090b0e;font-size:34px;font-weight:900}
 @media(max-width:800px){
-  .appShell .sheetTalentKnowledgeGrid{grid-template-columns:1fr}
   .profileHero{grid-template-columns:1fr}
   .profilePortrait{width:140px}
   .profileStats,.specialtyGrid,.derivedGrid{grid-template-columns:1fr}
@@ -467,42 +466,6 @@ button:disabled{opacity:.65;cursor:wait}
   .vitalsGrid,.bodyHealthGrid{grid-template-columns:1fr}.combinedRollCard{position:static;align-items:flex-start;flex-direction:column}.combinedRollControls{justify-content:flex-start}.dashboardCharacterShortcuts{grid-template-columns:1fr}.dashboardCharacterShortcut{grid-template-columns:1fr}.shortcutMeta{text-align:left}.shortcutActions{justify-content:flex-start}.interviewConfigRow{grid-template-columns:1fr 1fr}
 }
 
-/* ===== Character sheet sector layout ===== */
-/*
-   Los sectores usan exactamente la misma caja base de la versión estable
-   (.profileSection). Cada uno es un hermano directo dentro de la ficha.
-   No se usa grid-column ni reglas de reubicación para evitar que un sector
-   pueda aparentar contener a otro.
-*/
-.appShell .characterSheet > .capacitySector,
-.appShell .characterEditor > .capacitySector{
-  width:100%;
-  box-sizing:border-box;
-  min-width:0;
-  margin-top:0;
-}
-.appShell .characterSheet > .capacitySector + .capacitySector,
-.appShell .characterEditor > .capacitySector + .capacitySector{
-  margin-top:0;
-}
-.appShell .capacitySector .profileStats{margin-top:0}
-.appShell .capacitySector .profileStat{min-height:0;min-width:0;width:auto;box-sizing:border-box}
-.appShell .capacitySector .profileStats > .profileStat{grid-column:auto !important}
-.appShell .capacitySector .inlineSpecialties{background:#0b0f14;border-radius:8px;padding:9px;margin-top:10px}
-.appShell .capacitySector .specialtyOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-.appShell .capacitySector .specialtyOption{width:100%;box-sizing:border-box;text-align:left;cursor:pointer}
-.appShell .capacitySector .specialtyOption:disabled{cursor:not-allowed}
-.appShell .characterSheet > .sector-talentos,
-.appShell .characterEditor > .sector-talentos,
-.appShell .characterSheet > .sector-conocimientos,
-.appShell .characterEditor > .sector-conocimientos{border-left:3px solid #56606d}
-.appShell .characterSheet > .sector-arbol-de-la-energia,
-.appShell .characterEditor > .sector-arbol-de-la-energia{border-left:3px solid #7b8490}
-.appShell .characterSheet > .sector-capacidades-principales,
-.appShell .characterEditor > .sector-capacidades-principales{border-left:3px solid #9aa3ad}
-.appShell .characterSheet > .sector-dones,
-.appShell .characterEditor > .sector-dones{border-left:3px solid #6c7580}
-
 /* Universe Question 6 editor */
 .interviewConfigOption{background:#0d1117;border:1px solid #222933;border-radius:10px;padding:12px}
 .interviewConfigOption + .interviewConfigOption{margin-top:10px}
@@ -517,3 +480,31 @@ button:disabled{opacity:.65;cursor:wait}
   .interviewConfigChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
   .appShell .capacitySector .specialtyOptions{grid-template-columns:1fr}
 }
+
+
+/* ===== VROL CHARACTER SHEET 3.0 =====
+   Esta ficha usa una arquitectura visual propia y no depende de .profileSection,
+   .profileStats, .sheetSubgroup, .capacitySector ni de los renderizadores antiguos.
+*/
+.vrolCharacterSheet{display:flex;flex-direction:column;gap:12px;width:100%;min-width:0;max-width:none}
+.vrolSheetRoll{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;background:#10151c;border:1px solid #252d37;border-radius:12px;padding:12px}
+.vrolSheetRoll h3{margin:6px 0 2px;font-size:14px}.vrolSheetRoll small{color:#788391;font-size:9px}
+.vrolSheetRollControls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.vrolSheetRollControls select{min-width:125px;background:#0b0f14;color:#eef1f5;border:1px solid #303844;border-radius:7px;padding:8px;font-size:10px}
+.vrolSheetIdentity{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:center;background:#10151c;border:1px solid #252d37;border-radius:12px;padding:12px}
+.vrolSheetPortrait{width:88px;height:88px;border-radius:10px;border:1px solid #303844;background:#0b0f14;display:grid;place-items:center;font-weight:900;letter-spacing:.16em;font-size:15px;color:#9ba5b2}
+.vrolSheetIdentity h2{margin:5px 0 2px;font-size:22px}.vrolSheetIdentity p{margin:3px 0;color:#8d98a6;font-size:10px}.vrolSheetIdentity small{color:#687381;font-size:8px}
+.vrolSheetBlock{width:100%;min-width:0;background:#10151c;border:1px solid #252d37;border-radius:12px;padding:12px;display:block;box-sizing:border-box}
+.vrolSheetBlockHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px;min-width:0}
+.vrolSheetBlockHead h3{margin:0;font-size:15px;line-height:1.1}.vrolSheetBlockHead span{color:#687381;font-size:8px;letter-spacing:.1em;text-transform:uppercase;text-align:right}
+.vrolSheetVitals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.vrolSheetVitals article{background:#0b0f14;border:1px solid #222a34;border-radius:9px;padding:10px}.vrolSheetVitals article>div{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}.vrolSheetVitals span{font-size:9px;color:#8d98a6}.vrolSheetVitals b{font-size:20px}.vrolSheetVitals small{font-size:8px;color:#687381}
+.vrolSheetBodyGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}.vrolSheetBodyCard{background:#0b0f14;border:1px solid #222a34;border-radius:8px;padding:8px}.vrolSheetBodyCard>div{display:flex;justify-content:space-between;gap:4px}.vrolSheetBodyCard b{font-size:9px}.vrolSheetBodyCard span{font-size:8px;color:#788391}
+.vrolSheetDerived{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.vrolSheetDerived article{background:#10151c;border:1px solid #252d37;border-radius:10px;padding:10px}.vrolSheetDerived span,.vrolSheetDerived small{display:block;color:#788391;font-size:8px}.vrolSheetDerived b{display:block;font-size:19px;margin:2px 0}
+.vrolSheetCoreGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.vrolSheetCoreCard,.vrolSheetStatCard,.vrolSheetTreeCard{background:#0b0f14;border:1px solid #222a34;border-radius:9px;padding:9px;min-width:0;box-sizing:border-box}
+.vrolSheetStatTop{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0}.vrolSheetStatTop h4{margin:0;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vrolSheetStatTop>span{font-size:7px;color:#687381;white-space:nowrap}.vrolSheetLimit{border:1px solid #303844;border-radius:99px;padding:3px 6px;color:#8d98a6!important}
+.vrolSheetStatValue{display:flex;align-items:baseline;gap:6px;margin:4px 0}.vrolSheetStatValue b{font-size:21px;line-height:1}.vrolSheetStatValue strong{font-size:10px;color:#aeb7c3}.vrolSheetStatValue span{margin-left:auto;color:#687381;font-size:7px}
+.vrolSheetStatCard .domainBar,.vrolSheetCoreCard .domainBar,.vrolSheetTreeCard .domainBar{height:4px;margin:4px 0 0}.vrolSheetSpecialties{margin-top:7px;padding-top:6px;border-top:1px solid #1d252e;display:flex;gap:4px;flex-wrap:wrap;font-size:7px;color:#687381;line-height:1.25}.vrolSheetSpecialties span{border:1px solid #2a323d;border-radius:99px;padding:3px 5px;color:#8d98a6}
+.vrolSheetStatGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.vrolSheetDonesGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}.vrolSheetTreeGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.vrolSheetTreeCard .vrolSheetStatValue{margin-bottom:2px}
+.vrolSheetSkills{display:grid;gap:6px}.vrolSheetSkill{background:#0b0f14;border:1px solid #222a34;border-radius:8px;padding:8px}.vrolSheetSkill>div:first-child{display:flex;justify-content:space-between;gap:8px}.vrolSheetSkill b{font-size:9px}.vrolSheetSkill span{font-size:7px;color:#687381}.vrolSheetSkillBar{height:4px;background:#171d24;border-radius:99px;margin-top:6px;overflow:hidden}.vrolSheetSkillBar span{display:block;height:100%;background:#9da7b3;border-radius:99px}
+.vrolSheetChips{display:flex;flex-wrap:wrap;gap:5px}.vrolSheetChip{background:#0b0f14;border:1px solid #2a323d;border-radius:99px;padding:5px 7px;font-size:7px;color:#aeb7c3}
+@media(max-width:900px){.vrolSheetRoll{grid-template-columns:1fr}.vrolSheetRollControls{justify-content:flex-start}.vrolSheetBodyGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.vrolSheetCoreGrid,.vrolSheetStatGrid,.vrolSheetTreeGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.vrolSheetDonesGrid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:600px){.vrolCharacterSheet{gap:8px}.vrolSheetBlock{padding:9px;border-radius:10px}.vrolSheetBlockHead{margin-bottom:7px}.vrolSheetBlockHead h3{font-size:13px}.vrolSheetBlockHead span{font-size:7px}.vrolSheetIdentity{grid-template-columns:58px minmax(0,1fr);padding:9px}.vrolSheetPortrait{width:58px;height:58px;font-size:11px}.vrolSheetIdentity h2{font-size:18px}.vrolSheetIdentity p{font-size:9px}.vrolSheetVitals,.vrolSheetDerived{grid-template-columns:1fr}.vrolSheetBodyGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.vrolSheetCoreGrid,.vrolSheetStatGrid,.vrolSheetTreeGrid{grid-template-columns:1fr}.vrolSheetDonesGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.vrolSheetRollControls select{min-width:0;flex:1}.vrolSheetRollControls .btn{width:100%}.vrolSheetStatCard,.vrolSheetCoreCard,.vrolSheetTreeCard{padding:8px}.vrolSheetStatValue b{font-size:19px}.vrolSheetStatValue span{font-size:7px}}

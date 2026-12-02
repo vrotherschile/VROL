@@ -467,41 +467,6 @@ function characterSection(title,items,map,specialties=false,displayNames={},limi
   return `<section class="profileSection"><div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div><div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div></section>`;
 }
 
-/*
- * Renderizado exclusivo de la ficha visible.
- *
- * Importante: esta capa es únicamente visual. No transforma datos, EXP,
- * límites, especialidades ni reglas del backend. Su única responsabilidad
- * es construir una jerarquía HTML plana y predecible.
- *
- * Talentos + Conocimientos comparten UNA sola profileSection, como en la
- * versión antigua estable. Dentro existen solamente grupos visuales (div),
- * nunca profileSection anidadas.
- */
-function renderCharacterSheetTalentKnowledge(caps){
-  const all=CHARACTER_CAPACITIES.slice(0,16);
-  const totalExp=all.reduce((n,k)=>n+Number(caps?.[k]?.exp||0),0);
-  const cards=all.map(n=>characterStatCard(n,caps?.[n],caps?.[n]?.specialty,true,n,null,"")).join("");
-  return `<section class="profileSection sheetSection sheetTalentKnowledge" data-sheet-section="talent-knowledge">
-    <div class="profileSectionHead">
-      <h3>Talentos y Conocimientos</h3>
-      <span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span>
-    </div>
-    <div class="sheetTalentKnowledgeGrid">${cards}</div>
-  </section>`;
-}
-
-function renderCharacterSheetSimpleSection(title,items,map,options={}){
-  const displayNames=options.displayNames||{};
-  const limits=options.limits||{};
-  const specialties=!!options.specialties;
-  const editableId=options.editableId||"";
-  const totalExp=items.reduce((n,k)=>n+Number(map?.[k]?.exp||0),0);
-  return `<section class="profileSection sheetSection" data-sheet-section="${esc(options.key||title.toLowerCase().replace(/\s+/g,"-"))}">
-    <div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div>
-    <div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div>
-  </section>`;
-}
 function creationExpText(age){
   const a=Math.max(10,Math.min(50,Number(age)||10)),rows={10:10000,20:14000,30:17000,40:19000,50:20000},pts=[10,20,30,40,50];
   let lo=10,hi=50;for(let i=0;i<pts.length;i++){if(pts[i]<=a)lo=pts[i];if(pts[i]>=a){hi=pts[i];break;}}
@@ -636,6 +601,32 @@ async function openCharacterSheet(c){
     return openCharacterSheetData(r.data);
   }catch(e){$("#content").innerHTML=`<div class="notice danger">${esc(e.message)}</div>`;return;}
 }
+function vrolSheetStatCard(name,obj){
+  const v=expView(obj?.exp||0);
+  const specialties=Array.isArray(obj?.specialties)?obj.specialties:[];
+  const specialtyHtml=specialties.length
+    ? `<div class="vrolSheetSpecialties">${specialties.map(s=>`<span>${esc(s)}</span>`).join("")}</div>`
+    : `<div class="vrolSheetSpecialties muted">Especialidades · desbloqueo 3 / 5 / 7 / 9</div>`;
+  return `<article class="vrolSheetStatCard">
+    <div class="vrolSheetStatTop"><h4>${esc(name)}</h4><span>${v.exp.toLocaleString("es-CL")} EXP</span></div>
+    <div class="vrolSheetStatValue"><b>${v.base}</b><strong>${v.domain}%</strong></div>
+    ${domainBar(v.domain)}
+    ${specialtyHtml}
+  </article>`;
+}
+function vrolSheetSection(title,content,meta=""){
+  return `<section class="vrolSheetBlock"><header class="vrolSheetBlockHead"><h3>${esc(title)}</h3>${meta?`<span>${esc(meta)}</span>`:""}</header>${content}</section>`;
+}
+function vrolSheetStatGrid(items,map){
+  return `<div class="vrolSheetStatGrid">${items.map(n=>vrolSheetStatCard(n,map?.[n])).join("")}</div>`;
+}
+function vrolSheetNamedGrid(items,map,displayNames={}){
+  return `<div class="vrolSheetNamedGrid">${items.map(n=>vrolSheetStatCard(displayNames[n]||n,map?.[n])).join("")}</div>`;
+}
+function vrolSheetTreeCard(name,obj,limit){
+  const v=expView(obj?.exp||0);
+  return `<article class="vrolSheetTreeCard"><div class="vrolSheetStatTop"><h4>${esc(name)}</h4><span class="vrolSheetLimit">Límite ${limit??"—"}</span></div><div class="vrolSheetStatValue"><b>${v.base}</b><strong>${v.domain}%</strong><span>${v.exp.toLocaleString("es-CL")} EXP</span></div>${domainBar(v.domain)}</article>`;
+}
 async function openCharacterSheetData(d){
   const c=d.character,p=d.profile,uc=d.universeConfig||{},derived=d.derived||{},vitals=d.vitals||{};
   const body=vitals.bodyHealth||{};
@@ -645,21 +636,34 @@ async function openCharacterSheetData(d){
   const traitOptions=CHARACTER_TRAITS.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");
   const secondOptions=[...talentNames,...knowledgeNames].map(n=>{const sp=(caps?.[n]?.specialties||[]);return `<option value="${esc(n)}">${esc(n)}${sp.length?" · ★ "+esc(sp.join(", ")):""}</option>`}).join("");
   const bodyLabels={Cabeza:"Cabeza",BrazoIzquierdo:"Brazo izquierdo",BrazoDerecho:"Brazo derecho",Tronco:"Tronco",PiernaIzquierda:"Pierna izquierda",PiernaDerecha:"Pierna derecha"};
-  const bodyCards=Object.entries(bodyLabels).map(([k,label])=>{const b=body[k]||{current:0,total:0,percent:0};return `<div class="bodyHealthCard"><div><b>${esc(label)}</b><span>${b.percent}% de Salud</span></div>${lifeBar(b.current,b.total)}</div>`}).join("");
-  $("#content").innerHTML=head("Ficha de personaje",esc(c.name),`<button class="btn ghost" onclick="navigate('characters')">← Volver</button>`)+`<div class="characterSheet">
-    <section class="combinedRollCard"><div><span class="tag">TIRADA SUR</span><h3>Rasgo + Talento / Conocimiento + D10</h3><small>El resultado entero se convierte directamente a porcentaje SUR.</small></div><div class="combinedRollControls"><select id="rollTrait">${traitOptions}</select><span>+</span><select id="rollSkill">${secondOptions}</select><span>+</span><span class="d10Badge">D10</span><button class="btn primary" onclick="rollCombinedCharacter('${esc(c.id)}')">Lanzar</button><div id="combinedRollResult" class="combinedRollResult">—</div></div></section>
-    <div class="profileHero"><div class="profilePortrait"><div>VROL</div></div><div class="profileIdentity"><span class="tag">PERSONAJE · ${esc(c.status)}</span><h2>${esc(c.name)}</h2><p>Edad inicial: ${p.age} · ${esc(c.universeName||"Universo")}</p><small>Código: ${esc(c.characterCode)} · Jugador: ${esc(c.playerUsername||"Sin asignar")}</small><p class="profileHistory">${esc(c.description||"Sin historia registrada.")}</p></div></div>
-    <section class="profileSection"><div class="profileSectionHead"><h3>Salud y ${esc(uc.energyName||"Energía")}</h3><span>Estado actual</span></div><div class="vitalsGrid"><div class="vitalCard"><div><span>Salud Actual</span><b>${Number(vitals.currentHealth??derived.health??100)}</b><small>Salud Total · ${Number(derived.health??100)}</small></div>${lifeBar(vitals.currentHealth??derived.health??100,derived.health??100)}</div><div class="vitalCard"><div><span>${esc(uc.energyName||"Energía")} Actual</span><b>${Number(vitals.currentEnergy??derived.energy??100)}</b><small>${esc(uc.energyName||"Energía")} Total · ${Number(derived.energy??100)}</small></div>${lifeBar(vitals.currentEnergy??derived.energy??100,derived.energy??100)}</div></div></section>
-    <section class="profileSection"><div class="profileSectionHead"><h3>Partes del cuerpo</h3><span>Distribución de Salud Total</span></div><div class="bodyHealthGrid">${bodyCards}</div></section>
-    <div class="derivedGrid"><div class="derivedCard"><span>Iniciativa</span><b>${Number(derived.initiative||0).toFixed(2).replace(/\.00$/,"")}</b><small>Velocidad + Inteligencia</small></div><div class="derivedCard"><span>Alerta Natural</span><b>${Number(derived.naturalAlert||0).toFixed(2).replace(/\.00$/,"")}</b><small>Inteligencia + Alerta</small></div><div class="derivedCard"><span>EXP Disponible</span><b>${Number(p.experienceAvailable||0).toLocaleString("es-CL")}</b><small>15% reservado para Habilidades</small></div></div>
-    ${characterSection("Capacidades Principales",CHARACTER_TRAITS,core,false,{},limitTraits)}
-    ${renderCharacterSheetTalentKnowledge(caps)}
-    ${renderCharacterSheetSimpleSection(uc.donesCategoryName||"Dones",CHARACTER_ELEMENTS,elements,{key:"dones",displayNames:Object.fromEntries(CHARACTER_ELEMENTS.map((k,i)=>[k,(uc.donesNames||CHARACTER_ELEMENTS)[i]||k]))})}
-    ${renderCharacterSheetSimpleSection("Árbol de la Energía",CHARACTER_TREE,tree,{key:"energy-tree",limits:limitTree})}
-    ${renderTechniqueSheetSection(d,uc)}
-    <section class="profileSection"><div class="profileSectionHead"><h3>Habilidades</h3><span>${(d.skills||[]).length}</span></div><div class="skillList">${(d.skills||[]).map(sk=>`<div class="skillRow"><div><b>${esc(sk.name)}</b><small>${Number(sk.exp||0)} EXP</small></div><div class="skillBar"><span style="width:${Math.min(100,Number(sk.exp||0)/10)}%"></span></div></div>`).join("")||`<span class="muted">Sin habilidades registradas.</span>`}</div></section>
-    <section class="profileSection"><div class="profileSectionHead"><h3>Especialidades activadas</h3><span>Talentos y Conocimientos</span></div><div class="specialtyChips">${Object.entries(caps||{}).flatMap(([k,v])=>(v.specialties||[]).map(s=>`<span class="specialtyChip">${esc(k)}: ${esc(s)}</span>`)).join("")||`<span class="muted">Sin especialidades activadas.</span>`}</div></section>
-  </div>`;
+  const bodyCards=Object.entries(bodyLabels).map(([k,label])=>{const b=body[k]||{current:0,total:0,percent:0};return `<article class="vrolSheetBodyCard"><div><b>${esc(label)}</b><span>${b.percent}%</span></div>${lifeBar(b.current,b.total)}</article>`}).join("");
+  const traitCards=CHARACTER_TRAITS.map(n=>{
+    const v=expView(core?.[n]?.exp||0);
+    const lim=limitTraits?.[n];
+    return `<article class="vrolSheetCoreCard"><div class="vrolSheetStatTop"><h4>${esc(n)}</h4>${lim!=null?`<span class="vrolSheetLimit">Límite ${lim}</span>`:""}</div><div class="vrolSheetStatValue"><b>${v.base}</b><strong>${v.domain}%</strong><span>${v.exp.toLocaleString("es-CL")} EXP</span></div>${domainBar(v.domain)}</article>`;
+  }).join("");
+  const talentKnowledgeCards=[...talentNames,...knowledgeNames].map(n=>vrolSheetStatCard(n,caps?.[n])).join("");
+  const donesDisplay=Object.fromEntries(CHARACTER_ELEMENTS.map((k,i)=>[k,(uc.donesNames||CHARACTER_ELEMENTS)[i]||k]));
+  const donesCards=CHARACTER_ELEMENTS.map(n=>vrolSheetStatCard(donesDisplay[n],elements?.[n])).join("");
+  const treeCards=CHARACTER_TREE.map(n=>vrolSheetTreeCard(n,tree?.[n],limitTree?.[n])).join("");
+  const skills=(d.skills||[]).map(sk=>`<article class="vrolSheetSkill"><div><b>${esc(sk.name)}</b><span>${Number(sk.exp||0).toLocaleString("es-CL")} EXP</span></div><div class="vrolSheetSkillBar"><span style="width:${Math.min(100,Number(sk.exp||0)/10)}%"></span></div></article>`).join("")||`<span class="muted">Sin habilidades registradas.</span>`;
+  const specialties=Object.entries(caps||{}).flatMap(([k,v])=>(v.specialties||[]).map(s=>`<span class="vrolSheetChip">${esc(k)} · ${esc(s)}</span>`)).join("")||`<span class="muted">Sin especialidades activadas.</span>`;
+  const techniqueHtml=renderTechniqueSheetSection(d,uc).replace(/class="profileSection"/g,'class="vrolSheetBlock"').replace(/class="profileSectionHead"/g,'class="vrolSheetBlockHead"');
+  const html=head("Ficha de personaje",esc(c.name),`<button class="btn ghost" onclick="navigate('characters')">← Volver</button>`)+`<main class="vrolCharacterSheet">
+    <section class="vrolSheetRoll"><div><span class="tag">TIRADA SUR</span><h3>Rasgo + Talento / Conocimiento + D10</h3><small>El resultado entero se convierte directamente a porcentaje SUR.</small></div><div class="vrolSheetRollControls"><select id="rollTrait">${traitOptions}</select><span>+</span><select id="rollSkill">${secondOptions}</select><span>+</span><span class="d10Badge">D10</span><button class="btn primary" onclick="rollCombinedCharacter('${esc(c.id)}')">Lanzar</button><div id="combinedRollResult" class="combinedRollResult">—</div></div></section>
+    <section class="vrolSheetIdentity"><div class="vrolSheetPortrait">VROL</div><div><span class="tag">PERSONAJE · ${esc(c.status)}</span><h2>${esc(c.name)}</h2><p>Edad inicial: ${p.age} · ${esc(c.universeName||"Universo")}</p><small>Código: ${esc(c.characterCode)} · Jugador: ${esc(c.playerUsername||"Sin asignar")}</small><p>${esc(c.description||"Sin historia registrada.")}</p></div></section>
+    ${vrolSheetSection(`Salud y ${uc.energyName||"Energía"}`,`<div class="vrolSheetVitals"><article><div><span>Salud Actual</span><b>${Number(vitals.currentHealth??derived.health??100)}</b><small>Total · ${Number(derived.health??100)}</small></div>${lifeBar(vitals.currentHealth??derived.health??100,derived.health??100)}</article><article><div><span>${esc(uc.energyName||"Energía")} Actual</span><b>${Number(vitals.currentEnergy??derived.energy??100)}</b><small>Total · ${Number(derived.energy??100)}</small></div>${lifeBar(vitals.currentEnergy??derived.energy??100,derived.energy??100)}</article></div>`,`Estado actual`)}
+    ${vrolSheetSection("Partes del cuerpo",`<div class="vrolSheetBodyGrid">${bodyCards}</div>`,`Distribución de Salud Total`)}
+    <section class="vrolSheetDerived"><article><span>Iniciativa</span><b>${Number(derived.initiative||0).toFixed(2).replace(/\.00$/,"" )}</b><small>Velocidad + Inteligencia</small></article><article><span>Alerta Natural</span><b>${Number(derived.naturalAlert||0).toFixed(2).replace(/\.00$/,"" )}</b><small>Inteligencia + Alerta</small></article><article><span>EXP Disponible</span><b>${Number(p.experienceAvailable||0).toLocaleString("es-CL")}</b><small>15% reservado para Habilidades</small></article></section>
+    ${vrolSheetSection("Capacidades Principales",`<div class="vrolSheetCoreGrid">${traitCards}</div>`,`6 capacidades · límites genéticos`)}
+    ${vrolSheetSection("Talentos y Conocimientos",`<div class="vrolSheetStatGrid">${talentKnowledgeCards}</div>`,`16 capacidades`)}
+    ${vrolSheetSection(uc.donesCategoryName||"Dones",`<div class="vrolSheetDonesGrid">${donesCards}</div>`,`10 dones`)}
+    ${vrolSheetSection("Árbol de la Energía",`<div class="vrolSheetTreeGrid">${treeCards}</div>`,`6 capacidades · límites genéticos`)}
+    ${techniqueHtml}
+    ${vrolSheetSection("Habilidades",`<div class="vrolSheetSkills">${skills}</div>`,`${(d.skills||[]).length}`)}
+    ${vrolSheetSection("Especialidades activadas",`<div class="vrolSheetChips">${specialties}</div>`,`Talentos y Conocimientos`)}
+  </main>`;
+  $("#content").innerHTML=html;
 }
 function rollCombinedCharacter(id){
   const trait=$("#rollTrait")?.value,skill=$("#rollSkill")?.value,result=$("#combinedRollResult");if(!trait||!skill||!result)return;
