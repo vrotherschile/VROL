@@ -508,3 +508,23 @@ button:disabled{opacity:.65;cursor:wait}
 .vrolSheetChips{display:flex;flex-wrap:wrap;gap:5px}.vrolSheetChip{background:#0b0f14;border:1px solid #2a323d;border-radius:99px;padding:5px 7px;font-size:7px;color:#aeb7c3}
 @media(max-width:900px){.vrolSheetRoll{grid-template-columns:1fr}.vrolSheetRollControls{justify-content:flex-start}.vrolSheetBodyGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.vrolSheetCoreGrid,.vrolSheetStatGrid,.vrolSheetTreeGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.vrolSheetDonesGrid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:600px){.vrolCharacterSheet{gap:8px}.vrolSheetBlock{padding:9px;border-radius:10px}.vrolSheetBlockHead{margin-bottom:7px}.vrolSheetBlockHead h3{font-size:13px}.vrolSheetBlockHead span{font-size:7px}.vrolSheetIdentity{grid-template-columns:58px minmax(0,1fr);padding:9px}.vrolSheetPortrait{width:58px;height:58px;font-size:11px}.vrolSheetIdentity h2{font-size:18px}.vrolSheetIdentity p{font-size:9px}.vrolSheetVitals,.vrolSheetDerived{grid-template-columns:1fr}.vrolSheetBodyGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.vrolSheetCoreGrid,.vrolSheetStatGrid,.vrolSheetTreeGrid{grid-template-columns:1fr}.vrolSheetDonesGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.vrolSheetRollControls select{min-width:0;flex:1}.vrolSheetRollControls .btn{width:100%}.vrolSheetStatCard,.vrolSheetCoreCard,.vrolSheetTreeCard{padding:8px}.vrolSheetStatValue b{font-size:19px}.vrolSheetStatValue span{font-size:7px}}
+
+
+/* VROL 3.1 · Character data synchronization controls */
+.vrolSheetHeaderActions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.vrolSheetRefreshStatus{
+  color:#687381;
+  font-size:8px;
+  letter-spacing:.06em;
+  white-space:nowrap;
+}
+@media(max-width:700px){
+  .vrolSheetHeaderActions{width:100%;justify-content:flex-start}
+  .vrolSheetRefreshStatus{order:3;width:100%}
+}

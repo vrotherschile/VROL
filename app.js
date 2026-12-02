@@ -15,6 +15,7 @@ const VROL_LOADING_TEXT={
   publicData:"Cargando información pública…",
   dashboard:"Cargando panel…",
   sessionBootstrap:"Preparando datos de tu sesión…",
+  characterSync:"Sincronizando estados de personajes…",
   getCharacterProfile:"Cargando ficha de personaje…",
   createCharacter:"Creando personaje…",
   applyCharacterInterview:"Procesando entrevista…",
@@ -94,10 +95,11 @@ function showLogin(){$("#loginModal").classList.remove("hidden");$("#loginUser")
 function hideLogin(){$("#loginModal").classList.add("hidden")}
 function closePanel(){window.location.href="index.html"}
 const VROL_MUTATING_ACTIONS=new Set(["createUser","createUniverse","updateUniverse","manageUniverseGM","deleteUniverse","createCharacter","createAdvancedCharacter","updateCharacter","saveCharacterProfile","applyCharacterInterview","spendCharacterExperience","addCharacterSkill","updateCharacterSkill","createTechnique","updateTechnique","assignTechnique","buyTechnique","closeSession","createTable","createSession","createBanner","updateBanner","createVideo","updateVideo","createPost","updatePost","saveSettings","adminSetCharacterStats"]);
-function clearSessionBootstrapCache(){state._views=null;state.characterSheets={};try{Object.keys(sessionStorage).filter(k=>k.startsWith("VROL_SESSION_BOOTSTRAP_V2_")).forEach(k=>sessionStorage.removeItem(k));}catch(e){}}
-async function api(action,data={}){
+function clearSessionBootstrapCache(){state._views=null;state.characterSheets={};try{Object.keys(sessionStorage).filter(k=>(k.startsWith("VROL_SESSION_BOOTSTRAP_V2_")||k.startsWith("VROL_SESSION_BOOTSTRAP_V3_"))).forEach(k=>sessionStorage.removeItem(k));}catch(e){}}
+async function api(action,data={},options={}){
   if(API.includes("PEGAR_URL")) throw new Error("Configura la URL /exec de Apps Script en app.js.");
-  showVROLLoader(VROL_LOADING_TEXT[action]||VROL_LOADING_TEXT.default);
+  const silent=!!options.silent;
+  if(!silent)showVROLLoader(VROL_LOADING_TEXT[action]||VROL_LOADING_TEXT.default);
   try{
     const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action,...data,token})});
     if(!r.ok)throw new Error(`Error HTTP ${r.status}`);
@@ -105,7 +107,9 @@ async function api(action,data={}){
     if(!j.ok) throw new Error(j.error||"Error de API");
     if(VROL_MUTATING_ACTIONS.has(action))clearSessionBootstrapCache();
     return j;
-  }catch(e){throw e;}finally{hideVROLLoader();}
+  }catch(e){throw e;}finally{
+    if(!silent)hideVROLLoader();
+  }
 }
 function hydrateSessionBootstrap(boot){
   const views=boot||{};
@@ -121,19 +125,123 @@ function hydrateSessionBootstrap(boot){
   state.techniques=tech.techniques||[];
   state.techniqueUniverses=tech.universes||[];
   state.characterSheets={};
-  (views.dashboard?.myCharacterSheets||[]).forEach(s=>{if(s?.character?.id)state.characterSheets[String(s.character.id)]=s;});
+  const preloaded=views.characterSheets||{};
+  if(Array.isArray(preloaded)){
+    preloaded.forEach(s=>{if(s?.character?.id)state.characterSheets[String(s.character.id)]=s;});
+  }else{
+    Object.keys(preloaded).forEach(id=>{if(preloaded[id]?.character?.id)state.characterSheets[String(id)]=preloaded[id];});
+  }
+  (views.dashboard?.myCharacterSheets||[]).forEach(s=>{if(s?.character?.id&&!state.characterSheets[String(s.character.id)])state.characterSheets[String(s.character.id)]=s;});
+  state.characterVersions=Object.assign({},views.characterVersions||{});
   state.tableData=views.tables||{};
   state.sessionData=views.sessions||{};
   state.universeData=unis;
   return state;
 }
 async function sessionBootstrap(){
-  const key=`VROL_SESSION_BOOTSTRAP_V2_${currentUser?.userId||currentUser?.id||currentUser?.username||"unknown"}`;
-  try{const cached=JSON.parse(sessionStorage.getItem(key)||"null");if(cached&&cached.savedAt&&cached.data){hydrateSessionBootstrap(cached.data);return cached.data;}}catch(e){}
+  const key=`VROL_SESSION_BOOTSTRAP_V3_${currentUser?.userId||currentUser?.id||currentUser?.username||"unknown"}`;
+  try{
+    const cached=JSON.parse(sessionStorage.getItem(key)||"null");
+    if(cached&&cached.savedAt&&cached.data){
+      hydrateSessionBootstrap(cached.data);
+      return cached.data;
+    }
+  }catch(e){}
   const r=await api("sessionBootstrap");
   hydrateSessionBootstrap(r.data);
   try{sessionStorage.setItem(key,JSON.stringify({savedAt:Date.now(),data:r.data}));}catch(e){}
   return r.data;
+}
+async function refreshCharacterData(id,silent=false){
+  const key=String(id||"");
+  if(!key)return;
+  try{
+    if(!silent)showVROLLoader("Actualizando datos del personaje…");
+    const r=await api("getCharacterProfile",{id:key},{silent:true});
+    state.characterSheets=state.characterSheets||{};
+    state.characterSheets[key]=r.data;
+    state.characterVersions=state.characterVersions||{};
+    if(r.data.syncVersion)state.characterVersions[key]=r.data.syncVersion;
+    const active=document.querySelector(".vrolCharacterSheet[data-character-id='"+CSS.escape(key)+"']");
+    if(active)patchCharacterSheetData(r.data);
+    updateCharacterRefreshStatus(key);
+  }catch(e){
+    if(!silent)alert(e.message);
+  }finally{
+    if(!silent)hideVROLLoader();
+  }
+}
+function patchCharacterSheetData(d){
+  const root=document.querySelector(".vrolCharacterSheet[data-character-id='"+CSS.escape(String(d?.character?.id||""))+"']");
+  if(!root)return;
+  const p=d.profile||{},v=d.vitals||{},derived=d.derived||{},caps=d.capacities||{},core=d.traits||{},tree=d.tree||{},elements=d.elements||{},uc=d.universeConfig||{};
+  const setText=(sel,value)=>{const el=root.querySelector(sel);if(el)el.textContent=String(value??"");};
+  setText('[data-sync-field="health-current"]',Number(v.currentHealth??derived.health??100));
+  setText('[data-sync-field="health-total"]',Number(derived.health??100));
+  setText('[data-sync-field="energy-current"]',Number(v.currentEnergy??derived.energy??100));
+  setText('[data-sync-field="energy-total"]',Number(derived.energy??100));
+  setText('[data-sync-field="initiative"]',Number(derived.initiative||0).toFixed(2).replace(/\.00$/,""));
+  setText('[data-sync-field="natural-alert"]',Number(derived.naturalAlert||0).toFixed(2).replace(/\.00$/,""));
+  setText('[data-sync-field="experience-available"]',Number(p.experienceAvailable||0).toLocaleString("es-CL"));
+  const updateCard=(sel,map)=>{root.querySelectorAll(sel).forEach(card=>{const n=card.dataset.statName;const o=map?.[n];if(!o)return;const x=expView(o.exp||0);const value=card.querySelector('[data-sync-part="value"]');const domain=card.querySelector('[data-sync-part="domain"]');const exp=card.querySelector('[data-sync-part="exp"]');const bar=card.querySelector('[data-sync-part="bar"]');if(value)value.textContent=x.base;if(domain)domain.textContent=x.domain+"%";if(exp)exp.textContent=Number(x.exp||0).toLocaleString("es-CL")+" EXP";if(bar)bar.innerHTML=domainBar(x.domain);});};
+  updateCard('.vrolSheetStatCard',caps);
+  updateCard('.vrolSheetCoreCard',core);
+  updateCard('.vrolSheetTreeCard',tree);
+  updateCard('.vrolSheetDonesCard',elements);
+  const skillBox=root.querySelector('[data-sync-section="skills"]');if(skillBox){skillBox.innerHTML=(d.skills||[]).map(sk=>`<article class="vrolSheetSkill"><div><b>${esc(sk.name)}</b><span>${Number(sk.exp||0).toLocaleString("es-CL")} EXP</span></div><div class="vrolSheetSkillBar"><span style="width:${Math.min(100,Number(sk.exp||0)/10)}%"></span></div></article>`).join("")||`<span class="muted">Sin habilidades registradas.</span>`;}
+  const specBox=root.querySelector('[data-sync-section="specialties"]');if(specBox){specBox.innerHTML=Object.entries(caps||{}).flatMap(([k,o])=>(o.specialties||[]).map(s=>`<span class="vrolSheetChip">${esc(k)} · ${esc(s)}</span>`)).join("")||`<span class="muted">Sin especialidades activadas.</span>`;}
+  const bodyMap=v.bodyHealth||{};
+  root.querySelectorAll('[data-body-part]').forEach(card=>{const key=card.dataset.bodyPart;const b=bodyMap[key];if(!b)return;const pct=card.querySelector('[data-sync-body-percent]');if(pct)pct.textContent=Number(b.percent||0)+"%";const bar=card.querySelector('[data-sync-body-bar]');if(bar)bar.innerHTML=lifeBar(b.current,b.total);});
+  // Barras de salud/energía se recalculan sin reconstruir la ficha.
+  const healthBar=root.querySelector('[data-sync-bar="health"]');if(healthBar)healthBar.innerHTML=lifeBar(v.currentHealth??derived.health??100,derived.health??100);
+  const energyBar=root.querySelector('[data-sync-bar="energy"]');if(energyBar)energyBar.innerHTML=lifeBar(v.currentEnergy??derived.energy??100,derived.energy??100);
+}
+function updateCharacterRefreshStatus(id){
+  const el=document.querySelector("[data-character-refresh-status='"+CSS.escape(String(id))+"']");
+  if(el)el.textContent="Datos sincronizados · "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"});
+}
+async function syncCharacterData(){
+  if(!token||!currentUser)return;
+  const versions=state.characterVersions||{};
+  if(!Object.keys(versions).length)return;
+  try{
+    // Primera petición: solo versiones compactas. Nunca devuelve fichas completas.
+    const r=await api("characterSync",{versions},{silent:true});
+    const data=r.data||{};
+    state.characterVersions=Object.assign({},data.versions||{});
+    (data.removedIds||[]).forEach(id=>{
+      delete state.characterSheets[String(id)];
+      delete state.characterVersions[String(id)];
+    });
+
+    const changedIds=Array.isArray(data.changedIds)?data.changedIds:[];
+    if(!changedIds.length)return;
+
+    // Segunda petición solo cuando existe un cambio y únicamente para los IDs afectados.
+    const full=await api("getCharacterProfilesBatch",{ids:changedIds},{silent:true});
+    const changedSheets=full.data||{};
+    Object.keys(changedSheets).forEach(id=>{
+      state.characterSheets=state.characterSheets||{};
+      state.characterSheets[String(id)]=changedSheets[id];
+      if(changedSheets[id]?.syncVersion)state.characterVersions[String(id)]=changedSheets[id].syncVersion;
+    });
+
+    const current=document.querySelector(".vrolCharacterSheet");
+    const currentId=current?.dataset.characterId;
+    if(currentId&&changedSheets[String(currentId)]){
+      patchCharacterSheetData(changedSheets[String(currentId)]);
+      updateCharacterRefreshStatus(currentId);
+    }
+  }catch(e){
+    console.warn("VROL character sync:",e.message);
+  }
+}
+let _vrolCharacterSyncTimer=null;
+function startCharacterSync(){
+  if(_vrolCharacterSyncTimer)clearInterval(_vrolCharacterSyncTimer);
+  _vrolCharacterSyncTimer=setInterval(()=>{
+    if(document.visibilityState==="visible")syncCharacterData();
+  },20000);
 }
 async function loadPublic(){
   try{
@@ -598,6 +706,8 @@ async function openCharacterSheet(c){
     if(cached)return openCharacterSheetData(cached);
     const r=await api("getCharacterProfile",{id:c.id});
     state.characterSheets=state.characterSheets||{};state.characterSheets[String(c.id)]=r.data;
+    state.characterVersions=state.characterVersions||{};
+    if(r.data.syncVersion)state.characterVersions[String(c.id)]=r.data.syncVersion;
     return openCharacterSheetData(r.data);
   }catch(e){$("#content").innerHTML=`<div class="notice danger">${esc(e.message)}</div>`;return;}
 }
@@ -607,10 +717,10 @@ function vrolSheetStatCard(name,obj){
   const specialtyHtml=specialties.length
     ? `<div class="vrolSheetSpecialties">${specialties.map(s=>`<span>${esc(s)}</span>`).join("")}</div>`
     : `<div class="vrolSheetSpecialties muted">Especialidades · desbloqueo 3 / 5 / 7 / 9</div>`;
-  return `<article class="vrolSheetStatCard">
-    <div class="vrolSheetStatTop"><h4>${esc(name)}</h4><span>${v.exp.toLocaleString("es-CL")} EXP</span></div>
-    <div class="vrolSheetStatValue"><b>${v.base}</b><strong>${v.domain}%</strong></div>
-    ${domainBar(v.domain)}
+  return `<article class="vrolSheetStatCard" data-stat-name="${esc(name)}">
+    <div class="vrolSheetStatTop"><h4>${esc(name)}</h4><span data-sync-part="exp">${v.exp.toLocaleString("es-CL")} EXP</span></div>
+    <div class="vrolSheetStatValue"><b data-sync-part="value">${v.base}</b><strong data-sync-part="domain">${v.domain}%</strong></div>
+    <div data-sync-part="bar">${domainBar(v.domain)}</div>
     ${specialtyHtml}
   </article>`;
 }
@@ -625,9 +735,13 @@ function vrolSheetNamedGrid(items,map,displayNames={}){
 }
 function vrolSheetTreeCard(name,obj,limit){
   const v=expView(obj?.exp||0);
-  return `<article class="vrolSheetTreeCard"><div class="vrolSheetStatTop"><h4>${esc(name)}</h4><span class="vrolSheetLimit">Límite ${limit??"—"}</span></div><div class="vrolSheetStatValue"><b>${v.base}</b><strong>${v.domain}%</strong><span>${v.exp.toLocaleString("es-CL")} EXP</span></div>${domainBar(v.domain)}</article>`;
+  return `<article class="vrolSheetTreeCard" data-stat-name="${esc(name)}"><div class="vrolSheetStatTop"><h4>${esc(name)}</h4><span class="vrolSheetLimit">Límite ${limit??"—"}</span></div><div class="vrolSheetStatValue"><b data-sync-part="value">${v.base}</b><strong data-sync-part="domain">${v.domain}%</strong><span data-sync-part="exp">${v.exp.toLocaleString("es-CL")} EXP</span></div><div data-sync-part="bar">${domainBar(v.domain)}</div></article>`;
 }
 async function openCharacterSheetData(d){
+  $("#content").innerHTML=renderCharacterSheetMarkup(d);
+  updateCharacterRefreshStatus(d?.character?.id);
+}
+function renderCharacterSheetMarkup(d){
   const c=d.character,p=d.profile,uc=d.universeConfig||{},derived=d.derived||{},vitals=d.vitals||{};
   const body=vitals.bodyHealth||{};
   const core=d.traits||{},caps=d.capacities||{},tree=d.tree||{},elements=d.elements||{};
@@ -640,30 +754,30 @@ async function openCharacterSheetData(d){
   const traitCards=CHARACTER_TRAITS.map(n=>{
     const v=expView(core?.[n]?.exp||0);
     const lim=limitTraits?.[n];
-    return `<article class="vrolSheetCoreCard"><div class="vrolSheetStatTop"><h4>${esc(n)}</h4>${lim!=null?`<span class="vrolSheetLimit">Límite ${lim}</span>`:""}</div><div class="vrolSheetStatValue"><b>${v.base}</b><strong>${v.domain}%</strong><span>${v.exp.toLocaleString("es-CL")} EXP</span></div>${domainBar(v.domain)}</article>`;
+    return `<article class="vrolSheetCoreCard" data-stat-name="${esc(n)}"><div class="vrolSheetStatTop"><h4>${esc(n)}</h4>${lim!=null?`<span class="vrolSheetLimit">Límite ${lim}</span>`:""}</div><div class="vrolSheetStatValue"><b data-sync-part="value">${v.base}</b><strong data-sync-part="domain">${v.domain}%</strong><span data-sync-part="exp">${v.exp.toLocaleString("es-CL")} EXP</span></div><div data-sync-part="bar">${domainBar(v.domain)}</div></article>`;
   }).join("");
   const talentKnowledgeCards=[...talentNames,...knowledgeNames].map(n=>vrolSheetStatCard(n,caps?.[n])).join("");
   const donesDisplay=Object.fromEntries(CHARACTER_ELEMENTS.map((k,i)=>[k,(uc.donesNames||CHARACTER_ELEMENTS)[i]||k]));
-  const donesCards=CHARACTER_ELEMENTS.map(n=>vrolSheetStatCard(donesDisplay[n],elements?.[n])).join("");
+  const donesCards=CHARACTER_ELEMENTS.map(n=>`<article class="vrolSheetStatCard vrolSheetDonesCard" data-stat-name="${esc(n)}"><div class="vrolSheetStatTop"><h4>${esc(donesDisplay[n])}</h4><span data-sync-part="exp">${Number(expView(elements?.[n]?.exp||0).exp||0).toLocaleString("es-CL")} EXP</span></div><div class="vrolSheetStatValue"><b data-sync-part="value">${expView(elements?.[n]?.exp||0).base}</b><strong data-sync-part="domain">${expView(elements?.[n]?.exp||0).domain}%</strong></div><div data-sync-part="bar">${domainBar(expView(elements?.[n]?.exp||0).domain)}</div></article>`).join("");
   const treeCards=CHARACTER_TREE.map(n=>vrolSheetTreeCard(n,tree?.[n],limitTree?.[n])).join("");
   const skills=(d.skills||[]).map(sk=>`<article class="vrolSheetSkill"><div><b>${esc(sk.name)}</b><span>${Number(sk.exp||0).toLocaleString("es-CL")} EXP</span></div><div class="vrolSheetSkillBar"><span style="width:${Math.min(100,Number(sk.exp||0)/10)}%"></span></div></article>`).join("")||`<span class="muted">Sin habilidades registradas.</span>`;
   const specialties=Object.entries(caps||{}).flatMap(([k,v])=>(v.specialties||[]).map(s=>`<span class="vrolSheetChip">${esc(k)} · ${esc(s)}</span>`)).join("")||`<span class="muted">Sin especialidades activadas.</span>`;
   const techniqueHtml=renderTechniqueSheetSection(d,uc).replace(/class="profileSection"/g,'class="vrolSheetBlock"').replace(/class="profileSectionHead"/g,'class="vrolSheetBlockHead"');
-  const html=head("Ficha de personaje",esc(c.name),`<button class="btn ghost" onclick="navigate('characters')">← Volver</button>`)+`<main class="vrolCharacterSheet">
+  const html=head("Ficha de personaje",esc(c.name),`<div class="vrolSheetHeaderActions"><span class="vrolSheetRefreshStatus" data-character-refresh-status="${esc(c.id)}">Datos cargados</span><button class="btn ghost" onclick="refreshCharacterData('${esc(c.id)}')">↻ Actualizar datos</button><button class="btn ghost" onclick="navigate('characters')">← Volver</button></div>`)+`<main class="vrolCharacterSheet" data-character-id="${esc(c.id)}">
     <section class="vrolSheetRoll"><div><span class="tag">TIRADA SUR</span><h3>Rasgo + Talento / Conocimiento + D10</h3><small>El resultado entero se convierte directamente a porcentaje SUR.</small></div><div class="vrolSheetRollControls"><select id="rollTrait">${traitOptions}</select><span>+</span><select id="rollSkill">${secondOptions}</select><span>+</span><span class="d10Badge">D10</span><button class="btn primary" onclick="rollCombinedCharacter('${esc(c.id)}')">Lanzar</button><div id="combinedRollResult" class="combinedRollResult">—</div></div></section>
     <section class="vrolSheetIdentity"><div class="vrolSheetPortrait">VROL</div><div><span class="tag">PERSONAJE · ${esc(c.status)}</span><h2>${esc(c.name)}</h2><p>Edad inicial: ${p.age} · ${esc(c.universeName||"Universo")}</p><small>Código: ${esc(c.characterCode)} · Jugador: ${esc(c.playerUsername||"Sin asignar")}</small><p>${esc(c.description||"Sin historia registrada.")}</p></div></section>
-    ${vrolSheetSection(`Salud y ${uc.energyName||"Energía"}`,`<div class="vrolSheetVitals"><article><div><span>Salud Actual</span><b>${Number(vitals.currentHealth??derived.health??100)}</b><small>Total · ${Number(derived.health??100)}</small></div>${lifeBar(vitals.currentHealth??derived.health??100,derived.health??100)}</article><article><div><span>${esc(uc.energyName||"Energía")} Actual</span><b>${Number(vitals.currentEnergy??derived.energy??100)}</b><small>Total · ${Number(derived.energy??100)}</small></div>${lifeBar(vitals.currentEnergy??derived.energy??100,derived.energy??100)}</article></div>`,`Estado actual`)}
+    ${vrolSheetSection(`Salud y ${uc.energyName||"Energía"}`,`<div class="vrolSheetVitals"><article><div><span>Salud Actual</span><b data-sync-field="health-current">${Number(vitals.currentHealth??derived.health??100)}</b><small>Total · <span data-sync-field="health-total">${Number(derived.health??100)}</span></small></div><div data-sync-bar="health">${lifeBar(vitals.currentHealth??derived.health??100,derived.health??100)}</div></article><article><div><span>${esc(uc.energyName||"Energía")} Actual</span><b data-sync-field="energy-current">${Number(vitals.currentEnergy??derived.energy??100)}</b><small>Total · <span data-sync-field="energy-total">${Number(derived.energy??100)}</span></small></div><div data-sync-bar="energy">${lifeBar(vitals.currentEnergy??derived.energy??100,derived.energy??100)}</div></article></div>`,`Estado actual`)}
     ${vrolSheetSection("Partes del cuerpo",`<div class="vrolSheetBodyGrid">${bodyCards}</div>`,`Distribución de Salud Total`)}
-    <section class="vrolSheetDerived"><article><span>Iniciativa</span><b>${Number(derived.initiative||0).toFixed(2).replace(/\.00$/,"" )}</b><small>Velocidad + Inteligencia</small></article><article><span>Alerta Natural</span><b>${Number(derived.naturalAlert||0).toFixed(2).replace(/\.00$/,"" )}</b><small>Inteligencia + Alerta</small></article><article><span>EXP Disponible</span><b>${Number(p.experienceAvailable||0).toLocaleString("es-CL")}</b><small>15% reservado para Habilidades</small></article></section>
+    <section class="vrolSheetDerived"><article><span>Iniciativa</span><b data-sync-field="initiative">${Number(derived.initiative||0).toFixed(2).replace(/\.00$/,"" )}</b><small>Velocidad + Inteligencia</small></article><article><span>Alerta Natural</span><b data-sync-field="natural-alert">${Number(derived.naturalAlert||0).toFixed(2).replace(/\.00$/,"" )}</b><small>Inteligencia + Alerta</small></article><article><span>EXP Disponible</span><b data-sync-field="experience-available">${Number(p.experienceAvailable||0).toLocaleString("es-CL")}</b><small>15% reservado para Habilidades</small></article></section>
     ${vrolSheetSection("Capacidades Principales",`<div class="vrolSheetCoreGrid">${traitCards}</div>`,`6 capacidades · límites genéticos`)}
     ${vrolSheetSection("Talentos y Conocimientos",`<div class="vrolSheetStatGrid">${talentKnowledgeCards}</div>`,`16 capacidades`)}
     ${vrolSheetSection(uc.donesCategoryName||"Dones",`<div class="vrolSheetDonesGrid">${donesCards}</div>`,`10 dones`)}
     ${vrolSheetSection("Árbol de la Energía",`<div class="vrolSheetTreeGrid">${treeCards}</div>`,`6 capacidades · límites genéticos`)}
     ${techniqueHtml}
-    ${vrolSheetSection("Habilidades",`<div class="vrolSheetSkills">${skills}</div>`,`${(d.skills||[]).length}`)}
-    ${vrolSheetSection("Especialidades activadas",`<div class="vrolSheetChips">${specialties}</div>`,`Talentos y Conocimientos`)}
+    ${vrolSheetSection("Habilidades",`<div class="vrolSheetSkills" data-sync-section="skills">${skills}</div>`,`${(d.skills||[]).length}`)}
+    ${vrolSheetSection("Especialidades activadas",`<div class="vrolSheetChips" data-sync-section="specialties">${specialties}</div>`,`Talentos y Conocimientos`)}
   </main>`;
-  $("#content").innerHTML=html;
+  return html;
 }
 function rollCombinedCharacter(id){
   const trait=$("#rollTrait")?.value,skill=$("#rollSkill")?.value,result=$("#combinedRollResult");if(!trait||!skill||!result)return;
@@ -753,6 +867,7 @@ if($("#authApp")){
       await sessionBootstrap();
       const initial=(location.hash||"#dashboard").slice(1)||"dashboard";
       navigate(initial,false);
+      startCharacterSync();
     }catch(err){
       const content=$("#content");
       if(content) content.innerHTML=`<div class="notice danger"><b>Error al cargar el panel.</b><br>${esc(err.message||err)}</div>`;
