@@ -464,41 +464,7 @@ function characterStatCard(name,obj,specialty="",withSpecialty=false,dataKey="",
 }
 function characterSection(title,items,map,specialties=false,displayNames={},limits={},editableId=""){
   const totalExp=items.reduce((n,k)=>n+Number(map?.[k]?.exp||0),0);
-  const slug=String(title).normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-");
-  // Cada sector de la ficha es un hermano independiente. Usamos DIV para evitar
-  // reanidamientos del parser HTML y garantizar que Talentos, Conocimientos y
-  // Árbol de la Energía tengan sus propios contenedores visuales.
-  return `<div class="capacitySector sector-${slug}" data-vrol-sector="${esc(title)}"><div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div><div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div></div>`;
-}
-
-function normalizeCharacterSectorHierarchy(rootSelector){
-  const root=document.querySelector(rootSelector);
-  if(!root)return;
-  const sectors=[...root.querySelectorAll(".capacitySector")];
-  if(!sectors.length)return;
-  const anchor=root.querySelector("[data-capacity-anchor]");
-  // Detach every capacity sector first. This also breaks any accidental
-  // nesting produced by the browser parser or by a malformed inherited
-  // container, without changing the sector contents.
-  sectors.forEach(el=>el.remove());
-  if(anchor){
-    let cursor=anchor;
-    sectors.forEach(el=>{
-      cursor.parentNode.insertBefore(el,cursor.nextSibling);
-      cursor=el;
-    });
-    anchor.remove();
-  }else{
-    // Fallback: insert the sectors immediately after the derived/profile
-    // content marker, preserving their original document order.
-    const ref=root.querySelector(".derivedGrid")||root.firstElementChild;
-    let cursor=ref;
-    sectors.forEach(el=>{
-      if(cursor&&cursor.parentNode===root) cursor.insertAdjacentElement("afterend",el);
-      else root.appendChild(el);
-      cursor=el;
-    });
-  }
+  return `<section class="profileSection"><div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div><div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div></section>`;
 }
 function creationExpText(age){
   const a=Math.max(10,Math.min(50,Number(age)||10)),rows={10:10000,20:14000,30:17000,40:19000,50:20000},pts=[10,20,30,40,50];
@@ -549,7 +515,6 @@ function characterEditor(id){
       } else {
         html+=`<section class="editorCard"><div class="profileSectionHead"><h3>Comprar desarrollo</h3><span>Siempre en múltiplos de 10 EXP</span></div><div class="purchaseGrid"><label>Área<select id="xpCategory">${Object.keys(d.categoryPools||{}).map(k=>`<option value="${k}">${esc(categoryLabel(k,uc))}</option>`).join("")}</select></label><label>Objetivo<select id="xpTarget"></select></label><label>EXP a gastar<input id="xpAmount" type="number" min="10" step="10" value="10"></label><div class="formActions"><button class="btn primary" onclick="spendCharacterXP('${c.id}')">Comprar EXP</button></div></div><small class="muted">La entrevista reserva el 15% de la EXP total para Habilidades. El 85% restante se distribuye mediante sus seis preguntas y sus ponderaciones.</small></section>`;
       }
-      html+=`<div class="capacitySectorAnchor" data-capacity-anchor></div>`;
       html+=characterSection("Capacidades Principales",CHARACTER_TRAITS,d.traits,false,{},lim.traits||{},c.id);
       html+=characterSection("Talentos",CHARACTER_CAPACITIES.slice(0,8),d.capacities,true,{},{} ,c.id);html+=characterSection("Conocimientos",CHARACTER_CAPACITIES.slice(8),d.capacities,true,{},{} ,c.id);
       html+=characterSection("Árbol de la Energía",CHARACTER_TREE,d.tree,false,{},lim.tree||{},c.id);
@@ -561,7 +526,6 @@ function characterEditor(id){
       html+=`<section class="editorCard"><div class="profileSectionHead"><h3>Historial de experiencia</h3><span>${(d.xpLogs||[]).length} movimientos</span></div><div class="dataList compactList">${(d.xpLogs||[]).slice(-30).reverse().map(x=>`<div class="dataRow"><div class="main"><b>${esc(x.sourceType||"MOVIMIENTO")}</b><small>${esc(x.note||"")} · ${esc(x.category||"")}</small></div><span class="status">${Number(x.amount||0)>0?"+":""}${Number(x.amount||0)} EXP</span></div>`).join("")||`<div class="empty">Sin movimientos todavía.</div>`}</div></section>`;
       html+=`</div>`;
       $("#content").innerHTML=html;
-      normalizeCharacterSectorHierarchy(".characterEditor");
       const ageEl=$("#ceAge"), preview=$("#creationExpPreview"); if(ageEl&&preview)ageEl.onchange=()=>preview.textContent=creationExpText(ageEl.value);
       if(p.creationComplete){setupXPTargets(d);} 
       document.querySelectorAll(".specialtySelect").forEach(el=>el.onchange=()=>saveCharacterSpecialties(c.id));
@@ -652,7 +616,6 @@ async function openCharacterSheetData(d){
     <section class="profileSection"><div class="profileSectionHead"><h3>Salud y ${esc(uc.energyName||"Energía")}</h3><span>Estado actual</span></div><div class="vitalsGrid"><div class="vitalCard"><div><span>Salud Actual</span><b>${Number(vitals.currentHealth??derived.health??100)}</b><small>Salud Total · ${Number(derived.health??100)}</small></div>${lifeBar(vitals.currentHealth??derived.health??100,derived.health??100)}</div><div class="vitalCard"><div><span>${esc(uc.energyName||"Energía")} Actual</span><b>${Number(vitals.currentEnergy??derived.energy??100)}</b><small>${esc(uc.energyName||"Energía")} Total · ${Number(derived.energy??100)}</small></div>${lifeBar(vitals.currentEnergy??derived.energy??100,derived.energy??100)}</div></div></section>
     <section class="profileSection"><div class="profileSectionHead"><h3>Partes del cuerpo</h3><span>Distribución de Salud Total</span></div><div class="bodyHealthGrid">${bodyCards}</div></section>
     <div class="derivedGrid"><div class="derivedCard"><span>Iniciativa</span><b>${Number(derived.initiative||0).toFixed(2).replace(/\.00$/,"")}</b><small>Velocidad + Inteligencia</small></div><div class="derivedCard"><span>Alerta Natural</span><b>${Number(derived.naturalAlert||0).toFixed(2).replace(/\.00$/,"")}</b><small>Inteligencia + Alerta</small></div><div class="derivedCard"><span>EXP Disponible</span><b>${Number(p.experienceAvailable||0).toLocaleString("es-CL")}</b><small>15% reservado para Habilidades</small></div></div>
-    <div class="capacitySectorAnchor" data-capacity-anchor></div>
     ${characterSection("Capacidades Principales",CHARACTER_TRAITS,core,false,{},limitTraits)}
     ${characterSection("Talentos",talentNames,caps,true,{},{},"")}
     ${characterSection("Conocimientos",knowledgeNames,caps,true,{},{},"")}
@@ -662,7 +625,6 @@ async function openCharacterSheetData(d){
     <section class="profileSection"><div class="profileSectionHead"><h3>Habilidades</h3><span>${(d.skills||[]).length}</span></div><div class="skillList">${(d.skills||[]).map(sk=>`<div class="skillRow"><div><b>${esc(sk.name)}</b><small>${Number(sk.exp||0)} EXP</small></div><div class="skillBar"><span style="width:${Math.min(100,Number(sk.exp||0)/10)}%"></span></div></div>`).join("")||`<span class="muted">Sin habilidades registradas.</span>`}</div></section>
     <section class="profileSection"><div class="profileSectionHead"><h3>Especialidades activadas</h3><span>Talentos y Conocimientos</span></div><div class="specialtyChips">${Object.entries(caps||{}).flatMap(([k,v])=>(v.specialties||[]).map(s=>`<span class="specialtyChip">${esc(k)}: ${esc(s)}</span>`)).join("")||`<span class="muted">Sin especialidades activadas.</span>`}</div></section>
   </div>`;
-  normalizeCharacterSectorHierarchy(".characterSheet");
 }
 function rollCombinedCharacter(id){
   const trait=$("#rollTrait")?.value,skill=$("#rollSkill")?.value,result=$("#combinedRollResult");if(!trait||!skill||!result)return;

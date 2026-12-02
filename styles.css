@@ -458,36 +458,30 @@ button:disabled{opacity:.65;cursor:wait}
 }
 
 /* ===== Character sheet sector layout ===== */
-.appShell .characterSheet > .capacitySector{
-  display:block;
-  width:100%;
-  margin:0;
-  background:#10151c;
-  border:1px solid #29323e;
-  border-radius:14px;
-  padding:18px;
-  box-sizing:border-box;
-  min-width:0;
-  overflow:visible;
-}
+/*
+   Los sectores usan exactamente la misma caja base de la versión estable
+   (.profileSection). Cada uno es un hermano directo dentro de la ficha.
+   No se usa grid-column ni reglas de reubicación para evitar que un sector
+   pueda aparentar contener a otro.
+*/
 .appShell .characterSheet > .capacitySector,
 .appShell .characterEditor > .capacitySector{
-  display:block;
   width:100%;
-  margin-top:14px;
-  grid-column:1 / -1;
+  box-sizing:border-box;
+  min-width:0;
+  margin-top:0;
 }
-.appShell .characterSheet > .capacitySector:first-of-type,
-.appShell .characterEditor > .capacitySector:first-of-type{margin-top:0}
-.appShell .characterSheet > .capacitySector .profileSectionHead,
-.appShell .characterEditor > .capacitySector .profileSectionHead{
-  padding-bottom:10px;
-  border-bottom:1px solid #222a34;
+.appShell .characterSheet > .capacitySector + .capacitySector,
+.appShell .characterEditor > .capacitySector + .capacitySector{
+  margin-top:0;
 }
-.appShell .characterSheet > .capacitySector .profileStats,
-.appShell .characterEditor > .capacitySector .profileStats{
-  margin-top:12px;
-}
+.appShell .capacitySector .profileStats{margin-top:0}
+.appShell .capacitySector .profileStat{min-height:0;min-width:0;width:auto;box-sizing:border-box}
+.appShell .capacitySector .profileStats > .profileStat{grid-column:auto !important}
+.appShell .capacitySector .inlineSpecialties{background:#0b0f14;border-radius:8px;padding:9px;margin-top:10px}
+.appShell .capacitySector .specialtyOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.appShell .capacitySector .specialtyOption{width:100%;box-sizing:border-box;text-align:left;cursor:pointer}
+.appShell .capacitySector .specialtyOption:disabled{cursor:not-allowed}
 .appShell .characterSheet > .sector-talentos,
 .appShell .characterEditor > .sector-talentos,
 .appShell .characterSheet > .sector-conocimientos,
@@ -498,14 +492,6 @@ button:disabled{opacity:.65;cursor:wait}
 .appShell .characterEditor > .sector-capacidades-principales{border-left:3px solid #9aa3ad}
 .appShell .characterSheet > .sector-dones,
 .appShell .characterEditor > .sector-dones{border-left:3px solid #6c7580}
-
-/* The specialty controls belong to each individual talent/knowledge card. */
-.appShell .capacitySector .profileStat{min-height:0;min-width:0;width:auto;box-sizing:border-box}
-.appShell .capacitySector .profileStats > .profileStat{grid-column:auto !important}
-.appShell .capacitySector .inlineSpecialties{background:#0b0f14;border-radius:8px;padding:9px;margin-top:10px}
-.appShell .capacitySector .specialtyOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-.appShell .capacitySector .specialtyOption{width:100%;box-sizing:border-box;text-align:left;cursor:pointer}
-.appShell .capacitySector .specialtyOption:disabled{cursor:not-allowed}
 
 /* Universe Question 6 editor */
 .interviewConfigOption{background:#0d1117;border:1px solid #222933;border-radius:10px;padding:12px}
