@@ -489,13 +489,8 @@ function renderCharacterSheetTalentKnowledge(caps){
       <h3>Talentos y Conocimientos</h3>
       <span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span>
     </div>
-    <div class="sheetSubgroup" data-sheet-group="talents">
-      <div class="sheetSubgroupTitle">Talentos</div>
-      <div class="profileStats">${talentNames.map(card).join("")}</div>
-    </div>
-    <div class="sheetSubgroup" data-sheet-group="knowledge">
-      <div class="sheetSubgroupTitle">Conocimientos</div>
-      <div class="profileStats">${knowledgeNames.map(card).join("")}</div>
+    <div class="sheetTalentKnowledgeGrid">
+      ${all.map(card).join("")}
     </div>
   </section>`;
 }
