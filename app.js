@@ -466,18 +466,50 @@ function characterSection(title,items,map,specialties=false,displayNames={},limi
   const totalExp=items.reduce((n,k)=>n+Number(map?.[k]?.exp||0),0);
   return `<section class="profileSection"><div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div><div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div></section>`;
 }
-function renderCharacterSheetSector(title,items,map,specialties=false,displayNames={},limits={}){
+
+/*
+ * Renderizado exclusivo de la ficha visible.
+ *
+ * Importante: esta capa es únicamente visual. No transforma datos, EXP,
+ * límites, especialidades ni reglas del backend. Su única responsabilidad
+ * es construir una jerarquía HTML plana y predecible.
+ *
+ * Talentos + Conocimientos comparten UNA sola profileSection, como en la
+ * versión antigua estable. Dentro existen solamente grupos visuales (div),
+ * nunca profileSection anidadas.
+ */
+function renderCharacterSheetTalentKnowledge(caps){
+  const talentNames=CHARACTER_CAPACITIES.slice(0,8);
+  const knowledgeNames=CHARACTER_CAPACITIES.slice(8);
+  const all=[...talentNames,...knowledgeNames];
+  const totalExp=all.reduce((n,k)=>n+Number(caps?.[k]?.exp||0),0);
+  const card=n=>characterStatCard(n,caps?.[n],caps?.[n]?.specialty,true,n,null,"");
+  return `<section class="profileSection sheetSection sheetTalentKnowledge" data-sheet-section="talent-knowledge">
+    <div class="profileSectionHead">
+      <h3>Talentos y Conocimientos</h3>
+      <span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span>
+    </div>
+    <div class="sheetSubgroup" data-sheet-group="talents">
+      <div class="sheetSubgroupTitle">Talentos</div>
+      <div class="profileStats">${talentNames.map(card).join("")}</div>
+    </div>
+    <div class="sheetSubgroup" data-sheet-group="knowledge">
+      <div class="sheetSubgroupTitle">Conocimientos</div>
+      <div class="profileStats">${knowledgeNames.map(card).join("")}</div>
+    </div>
+  </section>`;
+}
+
+function renderCharacterSheetSimpleSection(title,items,map,options={}){
+  const displayNames=options.displayNames||{};
+  const limits=options.limits||{};
+  const specialties=!!options.specialties;
+  const editableId=options.editableId||"";
   const totalExp=items.reduce((n,k)=>n+Number(map?.[k]?.exp||0),0);
-  const cards=items.map(n=>characterStatCard(
-    displayNames[n]||n,
-    map?.[n],
-    map?.[n]?.specialty,
-    specialties,
-    n,
-    limits?.[n]??null,
-    ""
-  )).join("");
-  return `<section class="profileSection"><div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div><div class="profileStats">${cards}</div></section>`;
+  return `<section class="profileSection sheetSection" data-sheet-section="${esc(options.key||title.toLowerCase().replace(/\s+/g,"-"))}">
+    <div class="profileSectionHead"><h3>${esc(title)}</h3><span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span></div>
+    <div class="profileStats">${items.map(n=>characterStatCard(displayNames[n]||n,map?.[n],map?.[n]?.specialty,specialties,n,limits?.[n]??null,editableId)).join("")}</div>
+  </section>`;
 }
 function creationExpText(age){
   const a=Math.max(10,Math.min(50,Number(age)||10)),rows={10:10000,20:14000,30:17000,40:19000,50:20000},pts=[10,20,30,40,50];
@@ -629,11 +661,10 @@ async function openCharacterSheetData(d){
     <section class="profileSection"><div class="profileSectionHead"><h3>Salud y ${esc(uc.energyName||"Energía")}</h3><span>Estado actual</span></div><div class="vitalsGrid"><div class="vitalCard"><div><span>Salud Actual</span><b>${Number(vitals.currentHealth??derived.health??100)}</b><small>Salud Total · ${Number(derived.health??100)}</small></div>${lifeBar(vitals.currentHealth??derived.health??100,derived.health??100)}</div><div class="vitalCard"><div><span>${esc(uc.energyName||"Energía")} Actual</span><b>${Number(vitals.currentEnergy??derived.energy??100)}</b><small>${esc(uc.energyName||"Energía")} Total · ${Number(derived.energy??100)}</small></div>${lifeBar(vitals.currentEnergy??derived.energy??100,derived.energy??100)}</div></div></section>
     <section class="profileSection"><div class="profileSectionHead"><h3>Partes del cuerpo</h3><span>Distribución de Salud Total</span></div><div class="bodyHealthGrid">${bodyCards}</div></section>
     <div class="derivedGrid"><div class="derivedCard"><span>Iniciativa</span><b>${Number(derived.initiative||0).toFixed(2).replace(/\.00$/,"")}</b><small>Velocidad + Inteligencia</small></div><div class="derivedCard"><span>Alerta Natural</span><b>${Number(derived.naturalAlert||0).toFixed(2).replace(/\.00$/,"")}</b><small>Inteligencia + Alerta</small></div><div class="derivedCard"><span>EXP Disponible</span><b>${Number(p.experienceAvailable||0).toLocaleString("es-CL")}</b><small>15% reservado para Habilidades</small></div></div>
-    ${renderCharacterSheetSector("Capacidades Principales",CHARACTER_TRAITS,core,false,{},limitTraits)}
-    ${renderCharacterSheetSector("Talentos",talentNames,caps,true,{}, {})}
-    ${renderCharacterSheetSector("Conocimientos",knowledgeNames,caps,true,{}, {})}
-    ${renderCharacterSheetSector("Árbol de la Energía",CHARACTER_TREE,tree,false,{},limitTree)}
-    ${renderCharacterSheetSector(uc.donesCategoryName||"Dones",CHARACTER_ELEMENTS,elements,false,Object.fromEntries(CHARACTER_ELEMENTS.map((k,i)=>[k,(uc.donesNames||CHARACTER_ELEMENTS)[i]||k])))}
+    ${characterSection("Capacidades Principales",CHARACTER_TRAITS,core,false,{},limitTraits)}
+    ${renderCharacterSheetTalentKnowledge(caps)}
+    ${renderCharacterSheetSimpleSection(uc.donesCategoryName||"Dones",CHARACTER_ELEMENTS,elements,{key:"dones",displayNames:Object.fromEntries(CHARACTER_ELEMENTS.map((k,i)=>[k,(uc.donesNames||CHARACTER_ELEMENTS)[i]||k]))})}
+    ${renderCharacterSheetSimpleSection("Árbol de la Energía",CHARACTER_TREE,tree,{key:"energy-tree",limits:limitTree})}
     ${renderTechniqueSheetSection(d,uc)}
     <section class="profileSection"><div class="profileSectionHead"><h3>Habilidades</h3><span>${(d.skills||[]).length}</span></div><div class="skillList">${(d.skills||[]).map(sk=>`<div class="skillRow"><div><b>${esc(sk.name)}</b><small>${Number(sk.exp||0)} EXP</small></div><div class="skillBar"><span style="width:${Math.min(100,Number(sk.exp||0)/10)}%"></span></div></div>`).join("")||`<span class="muted">Sin habilidades registradas.</span>`}</div></section>
     <section class="profileSection"><div class="profileSectionHead"><h3>Especialidades activadas</h3><span>Talentos y Conocimientos</span></div><div class="specialtyChips">${Object.entries(caps||{}).flatMap(([k,v])=>(v.specialties||[]).map(s=>`<span class="specialtyChip">${esc(k)}: ${esc(s)}</span>`)).join("")||`<span class="muted">Sin especialidades activadas.</span>`}</div></section>
