@@ -49,6 +49,7 @@
 .diceResult{min-height:110px;margin-top:14px;border:1px solid #222933;border-radius:10px;background:#050608;display:flex;align-items:center;justify-content:center;gap:18px;text-align:center;padding:18px}
 .diceNumber{width:70px;height:70px;display:grid;place-items:center;border-radius:16px;background:#e9edf2;color:#090b0e;font-size:34px;font-weight:900}
 @media(max-width:800px){
+  .appShell .sheetTalentKnowledgeGrid{grid-template-columns:1fr}
   .profileHero{grid-template-columns:1fr}
   .profilePortrait{width:140px}
   .profileStats,.specialtyGrid,.derivedGrid{grid-template-columns:1fr}
@@ -322,21 +323,16 @@ input, textarea, select { overflow-wrap: anywhere; }
 .appShell .profileStats{min-width:0;max-width:none}
 .appShell .profileStat{min-width:0;max-width:none}
 
-/* Ficha: sectores planos y sin subcajas anidadas. */
-.appShell .sheetSection{display:block;min-width:0;width:100%;max-width:none;box-sizing:border-box}
-.appShell .sheetTalentKnowledge{display:block;min-width:0;width:100%;max-width:none}
-.appShell .sheetTalentKnowledgeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;min-width:0;max-width:none;margin:0}
-.appShell .sheetTalentKnowledgeGrid > .profileStat{display:block;width:auto;min-width:0;max-width:none;box-sizing:border-box;grid-column:auto;grid-row:auto}
-.appShell .sheetTalentKnowledgeGrid > .profileStat:first-child{grid-column:auto}
-.appShell .sheetTalentKnowledgeGrid .inlineSpecialties{min-width:0;max-width:100%}
-.appShell .sheetSection + .sheetSection{margin-top:0}
+/* Ficha: Talentos/Conocimientos comparten una sola caja visual. */
+.appShell .sheetSection{display:block;min-width:0;overflow:hidden}
+.appShell .characterSheet{display:flex;flex-direction:column;align-items:stretch;gap:18px;min-width:0}
+.appShell .characterSheet > .profileSection{display:block;position:relative;width:100%;max-width:none;min-width:0;box-sizing:border-box;grid-column:auto;grid-row:auto;float:none;clear:both}
+.appShell .characterSheet > .profileSection.sheetTalentKnowledge{width:100%;max-width:none}
+.appShell .sheetTalentKnowledgeGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;min-width:0}
+.appShell .sheetTalentKnowledgeGrid > .profileStat{display:block;position:relative;min-width:0;width:100%;max-width:none;grid-column:auto;grid-row:auto;float:none;clear:both;box-sizing:border-box}
+
 @media(max-width:900px){.appShell{grid-template-columns:190px minmax(0,1fr)}}
 @media(max-width:700px){.appShell{display:block;min-height:0}.appShell .side{position:sticky;top:64px;width:100%;height:auto;min-height:0;max-height:78px;overflow-x:auto;overflow-y:hidden;display:flex;gap:4px}.appShell .content{width:100%;height:auto;min-height:calc(100vh - 142px);overflow-y:auto;overflow-x:hidden}}
-
-
-@media(max-width:700px){
-  .appShell .sheetTalentKnowledgeGrid{grid-template-columns:1fr}
-}
 
 /* ===== Character editor / progression ===== */
 .appShell .characterEditor{display:grid;gap:18px;min-width:0;max-width:none}
@@ -471,8 +467,42 @@ button:disabled{opacity:.65;cursor:wait}
   .vitalsGrid,.bodyHealthGrid{grid-template-columns:1fr}.combinedRollCard{position:static;align-items:flex-start;flex-direction:column}.combinedRollControls{justify-content:flex-start}.dashboardCharacterShortcuts{grid-template-columns:1fr}.dashboardCharacterShortcut{grid-template-columns:1fr}.shortcutMeta{text-align:left}.shortcutActions{justify-content:flex-start}.interviewConfigRow{grid-template-columns:1fr 1fr}
 }
 
-/* Legacy sector rules intentionally removed. The visible character sheet uses
-   explicit flat sheet sections rendered by app.js. */
+/* ===== Character sheet sector layout ===== */
+/*
+   Los sectores usan exactamente la misma caja base de la versión estable
+   (.profileSection). Cada uno es un hermano directo dentro de la ficha.
+   No se usa grid-column ni reglas de reubicación para evitar que un sector
+   pueda aparentar contener a otro.
+*/
+.appShell .characterSheet > .capacitySector,
+.appShell .characterEditor > .capacitySector{
+  width:100%;
+  box-sizing:border-box;
+  min-width:0;
+  margin-top:0;
+}
+.appShell .characterSheet > .capacitySector + .capacitySector,
+.appShell .characterEditor > .capacitySector + .capacitySector{
+  margin-top:0;
+}
+.appShell .capacitySector .profileStats{margin-top:0}
+.appShell .capacitySector .profileStat{min-height:0;min-width:0;width:auto;box-sizing:border-box}
+.appShell .capacitySector .profileStats > .profileStat{grid-column:auto !important}
+.appShell .capacitySector .inlineSpecialties{background:#0b0f14;border-radius:8px;padding:9px;margin-top:10px}
+.appShell .capacitySector .specialtyOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.appShell .capacitySector .specialtyOption{width:100%;box-sizing:border-box;text-align:left;cursor:pointer}
+.appShell .capacitySector .specialtyOption:disabled{cursor:not-allowed}
+.appShell .characterSheet > .sector-talentos,
+.appShell .characterEditor > .sector-talentos,
+.appShell .characterSheet > .sector-conocimientos,
+.appShell .characterEditor > .sector-conocimientos{border-left:3px solid #56606d}
+.appShell .characterSheet > .sector-arbol-de-la-energia,
+.appShell .characterEditor > .sector-arbol-de-la-energia{border-left:3px solid #7b8490}
+.appShell .characterSheet > .sector-capacidades-principales,
+.appShell .characterEditor > .sector-capacidades-principales{border-left:3px solid #9aa3ad}
+.appShell .characterSheet > .sector-dones,
+.appShell .characterEditor > .sector-dones{border-left:3px solid #6c7580}
+
 /* Universe Question 6 editor */
 .interviewConfigOption{background:#0d1117;border:1px solid #222933;border-radius:10px;padding:12px}
 .interviewConfigOption + .interviewConfigOption{margin-top:10px}
@@ -485,4 +515,5 @@ button:disabled{opacity:.65;cursor:wait}
 @media(max-width:800px){
   .interviewConfigOptionHead{grid-template-columns:1fr}
   .interviewConfigChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .appShell .capacitySector .specialtyOptions{grid-template-columns:1fr}
 }

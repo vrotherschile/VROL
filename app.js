@@ -479,19 +479,15 @@ function characterSection(title,items,map,specialties=false,displayNames={},limi
  * nunca profileSection anidadas.
  */
 function renderCharacterSheetTalentKnowledge(caps){
-  const talentNames=CHARACTER_CAPACITIES.slice(0,8);
-  const knowledgeNames=CHARACTER_CAPACITIES.slice(8);
-  const all=[...talentNames,...knowledgeNames];
+  const all=CHARACTER_CAPACITIES.slice(0,16);
   const totalExp=all.reduce((n,k)=>n+Number(caps?.[k]?.exp||0),0);
-  const card=n=>characterStatCard(n,caps?.[n],caps?.[n]?.specialty,true,n,null,"");
+  const cards=all.map(n=>characterStatCard(n,caps?.[n],caps?.[n]?.specialty,true,n,null,"")).join("");
   return `<section class="profileSection sheetSection sheetTalentKnowledge" data-sheet-section="talent-knowledge">
     <div class="profileSectionHead">
       <h3>Talentos y Conocimientos</h3>
       <span>EXP invertida: ${totalExp.toLocaleString("es-CL")}</span>
     </div>
-    <div class="sheetTalentKnowledgeGrid">
-      ${all.map(card).join("")}
-    </div>
+    <div class="sheetTalentKnowledgeGrid">${cards}</div>
   </section>`;
 }
 
